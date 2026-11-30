@@ -3,17 +3,21 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\OrderReceiptMail;
 use App\Models\MediaActivityLog;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Photo;
 use App\Services\OrderOriginalsArchive;
 use App\Services\PhotoStorage;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /** Displays the administrator's Stripe order reconciliation list. */
 class PaymentController extends Controller
@@ -33,6 +37,7 @@ class PaymentController extends Controller
                 'photoCount' => $order->photo_count,
                 'totalLabel' => '$'.number_format($order->total_cents / 100, 2).' '.strtoupper($order->currency),
                 'paymentStatusLabel' => $order->payment_status_label,
+                'canResendReceipt' => $this->canResendReceipt($order),
                 'stripeSessionId' => $order->stripe_checkout_session_id ?: 'Not created',
                 'stripePaymentIntentId' => $order->stripe_payment_intent_id ?: 'Not available',
                 'createdAtLabel' => $order->created_at->format('M j, Y g:i A'),
@@ -57,6 +62,29 @@ class PaymentController extends Controller
         Log::info('Admin downloaded order originals zip.', ['order_number' => $order->order_number, 'photo_count' => $items->count(), 'actor_id' => $request->user()->id]);
 
         return response()->download($archivePath, "{$order->order_number}-originals.zip", ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
+    }
+
+    /** Send the paid customer the same receipt email again, with its secure download link and no attachments. */
+    public function resendReceipt(Request $request, Order $order): RedirectResponse
+    {
+        abort_unless($this->canResendReceipt($order), 422, 'Only paid orders with a customer email can be resent.');
+
+        try {
+            Mail::to($order->customer_email)->send(new OrderReceiptMail($order->load(['event', 'items'])));
+        } catch (TransportExceptionInterface $exception) {
+            Log::error('Admin receipt resend failed.', ['order_number' => $order->order_number, 'actor_id' => $request->user()->id, 'error' => $exception->getMessage()]);
+
+            return back()->withErrors(['receipt' => "Receipt email for order {$order->order_number} could not be sent. Try again later."]);
+        }
+        Log::info('Admin resent order receipt email.', ['order_number' => $order->order_number, 'actor_id' => $request->user()->id]);
+
+        return back()->with('success', "Receipt email for order {$order->order_number} sent again to {$order->customer_email}.");
+    }
+
+    /** Only a paid order has a working download link, and only an order with an email has someone to send it to. */
+    private function canResendReceipt(Order $order): bool
+    {
+        return $order->payment_status === Order::PAYMENT_PAID && filled($order->customer_email);
     }
 
     /** Describe one sold photo by its reference number and, while its files still exist, a thumbnail and original download. */

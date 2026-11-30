@@ -12,6 +12,13 @@
         @endslot
     @endcomponent
 
+    @if (session('success'))
+        <div class="alert alert-success" role="status">{{ session('success') }}</div>
+    @endif
+    @error('receipt')
+        <div class="alert alert-danger" role="alert">{{ $message }}</div>
+    @enderror
+
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-transparent d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
             <div>
@@ -35,6 +42,7 @@
                         <th scope="col">Status</th>
                         <th scope="col">Stripe Session / Payment Intent</th>
                         <th scope="col">Created</th>
+                        <th scope="col">Receipt email</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -97,10 +105,23 @@
                                 <code class="d-block">{{ $order->stripePaymentIntentId }}</code>
                             </td>
                             <td>{{ $order->createdAtLabel }}</td>
+                            <td>
+                                @if ($order->canResendReceipt)
+                                    <form method="POST" action="{{ route('payments.resend-receipt', $order->orderNumber) }}">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap"
+                                            aria-label="Resend receipt email for order {{ $order->orderNumber }}">
+                                            <i class="fa fa-paper-plane" aria-hidden="true"></i> Resend
+                                        </button>
+                                    </form>
+                                @else
+                                    <span class="text-muted small">Not available</span>
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="text-center text-muted py-4">No photo orders have been created yet.</td>
+                            <td colspan="10" class="text-center text-muted py-4">No photo orders have been created yet.</td>
                         </tr>
                     @endforelse
                 </tbody>
