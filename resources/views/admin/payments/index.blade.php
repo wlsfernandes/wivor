@@ -48,6 +48,12 @@
                                         aria-label="View {{ $order->soldPhotos->count() }} {{ Str::plural('photo', $order->soldPhotos->count()) }} sold in order {{ $order->orderNumber }}">
                                         <i class="fa fa-images" aria-hidden="true"></i> {{ $order->soldPhotos->count() }}
                                     </button>
+                                    @if ($order->soldPhotos->contains(fn (object $soldPhoto): bool => $soldPhoto->originalDownloadUrl !== null))
+                                        <a href="{{ route('payments.originals', $order->orderNumber) }}" class="btn btn-sm btn-outline-secondary"
+                                            title="Download all originals (zip)" aria-label="Download all originals of order {{ $order->orderNumber }}">
+                                            <i class="fa fa-file-archive" aria-hidden="true"></i>
+                                        </a>
+                                    @endif
                                     <template id="sold-photos-{{ $order->orderNumber }}">
                                         <p class="text-muted mb-3">{{ $order->eventTitle }}</p>
                                         <div class="row row-cols-2 row-cols-sm-3 g-3">

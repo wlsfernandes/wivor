@@ -68,6 +68,7 @@ Route::middleware(['auth', 'can:access-admin'])->group(function () {
 
     Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     Route::view('/payments/manual', 'admin.payments.manual')->name('payments.manual');
+    Route::get('/payments/{order}/originals', [AdminPaymentController::class, 'downloadOriginals'])->name('payments.originals');
 
     Route::resource('/admin/promo-codes', AdminPromoCodeController::class)
         ->names('admin.promo-codes')

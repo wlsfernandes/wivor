@@ -3,12 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\MediaActivityLog;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Photo;
+use App\Services\OrderOriginalsArchive;
 use App\Services\PhotoStorage;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** Displays the administrator's Stripe order reconciliation list. */
 class PaymentController extends Controller
@@ -34,6 +39,24 @@ class PaymentController extends Controller
             ]);
 
         return view('admin.payments.index', ['orders' => $orders]);
+    }
+
+    /** Download every original the order sold that still exists, as one zip, and log each photo as downloaded. */
+    public function downloadOriginals(Request $request, Order $order, OrderOriginalsArchive $archive): BinaryFileResponse
+    {
+        $order->load('items.photo');
+        $items = $archive->downloadableItems($order);
+        abort_if($items->isEmpty(), 404);
+        $archivePath = $archive->build($order, $items);
+        foreach ($items as $item) {
+            MediaActivityLog::create([
+                'event_id' => $item->photo->event_id, 'photo_id' => $item->photo->id, 'actor_id' => $request->user()->id,
+                'action' => 'admin_original_downloaded', 'details' => ['order_number' => $order->order_number],
+            ]);
+        }
+        Log::info('Admin downloaded order originals zip.', ['order_number' => $order->order_number, 'photo_count' => $items->count(), 'actor_id' => $request->user()->id]);
+
+        return response()->download($archivePath, "{$order->order_number}-originals.zip", ['Content-Type' => 'application/zip'])->deleteFileAfterSend();
     }
 
     /** Describe one sold photo by its reference number and, while its files still exist, a thumbnail and original download. */
