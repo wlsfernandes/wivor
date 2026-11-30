@@ -109,7 +109,10 @@ class AdminPhotoOrderTest extends TestCase
             ->assertSee($publishedPhoto->reference_number)
             ->assertSee($removedPhoto->reference_number)
             ->assertSee('No preview')
-            ->assertSee('View 2 photos sold in order '.$order->order_number);
+            ->assertSee('View 2 photos sold in order '.$order->order_number)
+            ->assertSee(route('admin.media.original', [$event, $publishedPhoto]), false)
+            ->assertSee('Download original of photo '.$publishedPhoto->reference_number)
+            ->assertDontSee(route('admin.media.original', [$event, $removedPhoto]), false);
     }
 
     public function test_guest_cannot_open_the_photo_order_reconciliation_page(): void

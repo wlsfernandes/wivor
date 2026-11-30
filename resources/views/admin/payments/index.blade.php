@@ -63,7 +63,15 @@
                                                             No preview. The photo files were deleted.
                                                         </div>
                                                     @endif
-                                                    <figcaption class="mt-1"><code>{{ $soldPhoto->referenceNumber }}</code></figcaption>
+                                                    <figcaption class="mt-1 d-flex align-items-center justify-content-between gap-2">
+                                                        <code>{{ $soldPhoto->referenceNumber }}</code>
+                                                        @if ($soldPhoto->originalDownloadUrl)
+                                                            <a href="{{ $soldPhoto->originalDownloadUrl }}" class="btn btn-sm btn-outline-secondary"
+                                                                title="Download original" aria-label="Download original of photo {{ $soldPhoto->referenceNumber }}">
+                                                                <i class="fa fa-download" aria-hidden="true"></i>
+                                                            </a>
+                                                        @endif
+                                                    </figcaption>
                                                 </figure>
                                             @endforeach
                                         </div>

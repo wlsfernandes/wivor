@@ -36,17 +36,19 @@ class PaymentController extends Controller
         return view('admin.payments.index', ['orders' => $orders]);
     }
 
-    /** Describe one sold photo by its reference number and, while its files still exist, a thumbnail. */
+    /** Describe one sold photo by its reference number and, while its files still exist, a thumbnail and original download. */
     private function soldPhoto(OrderItem $item, PhotoStorage $storage): object
     {
         $photo = $item->photo;
-        // Removed photos keep their keys after the files are deleted, so they have no thumbnail to show.
-        $hasThumbnail = $photo?->thumbnail_key && $photo->status !== Photo::STATUS_REMOVED;
+        // Removed photos keep their keys after the files are deleted, so they have no files to show or download.
+        $hasFiles = $photo !== null && $photo->status !== Photo::STATUS_REMOVED;
 
         return (object) [
             // The item keeps the photo UUID, so the reference survives even when the photo row is gone.
             'referenceNumber' => $photo?->reference_number ?? Str::upper(substr(str_replace('-', '', $item->photo_uuid), 0, 8)),
-            'thumbnailUrl' => $hasThumbnail ? $storage->deliveryUrl($photo->thumbnail_key) : null,
+            'thumbnailUrl' => $hasFiles && $photo->thumbnail_key ? $storage->deliveryUrl($photo->thumbnail_key) : null,
+            // Links to the media download route, which signs the URL only when clicked and logs the download.
+            'originalDownloadUrl' => $hasFiles && $photo->original_key ? route('admin.media.original', [$photo->event_id, $photo]) : null,
         ];
     }
 }
