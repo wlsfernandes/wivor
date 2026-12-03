@@ -16,7 +16,7 @@ CRM campaigns send through Amazon SES with the `crm_ses` mailer. Receipts, passw
 2. Set a custom MAIL FROM domain (SPF alignment).
 3. Publish a DMARC record for the domain, starting with `p=none`.
 4. Create the configuration set `wivor-crm`.
-5. Create the SNS topic `wivor-crm-ses-events`. On the configuration set, add an event destination for `Bounce` and `Complaint` events to that topic.
+5. Create the SNS topic `wivor-crm-ses-events` and set its `SignatureVersion` attribute to `2` (SHA-256; some OpenSSL builds refuse the SHA-1 signatures of the default version 1, which would reject every notification). On the configuration set, add an event destination for `Bounce` and `Complaint` events to that topic.
 6. Add an HTTPS subscription on the topic to `https://<site>/crm/ses/notifications`. The endpoint confirms it automatically; check that the subscription shows "Confirmed".
 7. Create the IAM user `wivor-crm-ses` with only `ses:SendRawEmail` (optionally limited to the configuration set). Put its keys in `CRM_SES_KEY` and `CRM_SES_SECRET`.
 

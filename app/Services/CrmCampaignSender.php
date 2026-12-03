@@ -44,19 +44,19 @@ class CrmCampaignSender
         }
 
         if ($recipient->campaign->status === CrmCampaign::STATUS_CANCELLED) {
-            $this->markRecipient($recipient, CrmCampaignRecipient::STATUS_SKIPPED);
+            $this->moveRecipient($recipient, CrmCampaignRecipient::STATUS_QUEUED, CrmCampaignRecipient::STATUS_SKIPPED);
 
             return;
         }
 
         if ($recipient->campaign->status !== CrmCampaign::STATUS_SENDING || $this->deliveryControl->isPaused()) {
-            $this->markRecipient($recipient, CrmCampaignRecipient::STATUS_PENDING);
+            $this->moveRecipient($recipient, CrmCampaignRecipient::STATUS_QUEUED, CrmCampaignRecipient::STATUS_PENDING);
 
             return;
         }
 
         if (! $this->audienceBuilder->isEligible($recipient->campaign, $recipient->crm_contact_id)) {
-            $this->markRecipient($recipient, CrmCampaignRecipient::STATUS_SKIPPED);
+            $this->moveRecipient($recipient, CrmCampaignRecipient::STATUS_QUEUED, CrmCampaignRecipient::STATUS_SKIPPED);
 
             return;
         }
@@ -164,7 +164,7 @@ class CrmCampaignSender
     private function pauseSending(CrmCampaignRecipient $recipient, string $errorLabel): void
     {
         $this->deliveryControl->pause("Amazon SES error {$errorLabel} while sending campaign #{$recipient->crm_campaign_id}.");
-        $this->markRecipient($recipient, CrmCampaignRecipient::STATUS_PENDING);
+        $this->moveRecipient($recipient, CrmCampaignRecipient::STATUS_SENDING, CrmCampaignRecipient::STATUS_PENDING);
     }
 
     private function markFailed(CrmCampaignRecipient $recipient, string $lastError): void
@@ -176,8 +176,12 @@ class CrmCampaignSender
         ])->save();
     }
 
-    private function markRecipient(CrmCampaignRecipient $recipient, string $status): void
+    /** Conditional, so a stale job never overwrites a status another job has already moved on (for example `sent`). */
+    private function moveRecipient(CrmCampaignRecipient $recipient, string $fromStatus, string $toStatus): void
     {
-        $recipient->forceFill(['status' => $status])->save();
+        CrmCampaignRecipient::query()
+            ->whereKey($recipient->id)
+            ->where('status', $fromStatus)
+            ->update(['status' => $toStatus, 'updated_at' => now()]);
     }
 }

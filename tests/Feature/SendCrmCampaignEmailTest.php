@@ -129,6 +129,29 @@ class SendCrmCampaignEmailTest extends TestCase
         $this->assertSame(CrmCampaignRecipient::STATUS_SENDING, $recipient->refresh()->status);
     }
 
+    public function test_stale_job_does_not_reopen_a_recipient_another_job_already_sent(): void
+    {
+        $recipient = $this->queuedRecipient();
+        // Another job sends this recipient between this job's read and its pause check.
+        $this->app->instance(CrmDeliveryControl::class, new class($recipient->id) extends CrmDeliveryControl {
+            public function __construct(private readonly int $recipientId)
+            {
+            }
+
+            public function isPaused(): bool
+            {
+                CrmCampaignRecipient::query()->whereKey($this->recipientId)->update(['status' => CrmCampaignRecipient::STATUS_SENT]);
+
+                return true;
+            }
+        });
+
+        app(CrmCampaignSender::class)->send($recipient->id);
+
+        $this->assertSame(CrmCampaignRecipient::STATUS_SENT, $recipient->refresh()->status);
+        $this->assertSame([], $this->fakeSes->sentEmails);
+    }
+
     public function test_throttling_schedules_a_retry_with_backoff(): void
     {
         $this->travelTo(now()->startOfSecond());
