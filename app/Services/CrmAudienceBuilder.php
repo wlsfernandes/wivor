@@ -70,6 +70,12 @@ class CrmAudienceBuilder
         return $query;
     }
 
+    /** Re-check one contact right before sending, with the same rules used when the campaign was scheduled. */
+    public function isEligible(CrmCampaign $campaign, int $contactId): bool
+    {
+        return $this->eligibleContacts($campaign)->whereKey($contactId)->exists();
+    }
+
     /** @return array{candidates: int, eligible: int, ineligible: int} */
     public function counts(CrmCampaign $campaign): array
     {
