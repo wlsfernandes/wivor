@@ -19,7 +19,7 @@ class DispatchCrmCampaigns extends Command
             Log::info('CRM dispatcher run.', array_merge(['event' => 'crm.dispatch.run'], $result));
         }
 
-        $this->info("Started {$result['started']}, claimed {$result['claimed']}, completed {$result['completed']}, released {$result['released']}.");
+        $this->info("Started {$result['started']}, claimed {$result['claimed']}, completed {$result['completed']}, released {$result['released']}, abandoned {$result['abandoned']}.");
 
         return self::SUCCESS;
     }

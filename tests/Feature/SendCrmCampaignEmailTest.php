@@ -119,6 +119,16 @@ class SendCrmCampaignEmailTest extends TestCase
         $this->assertSame(CrmCampaignRecipient::STATUS_SENT, $sentRecipient->refresh()->status);
     }
 
+    public function test_recipient_already_claimed_by_another_job_is_not_sent_again(): void
+    {
+        $recipient = $this->queuedRecipient(attributes: ['status' => CrmCampaignRecipient::STATUS_SENDING]);
+
+        app(CrmCampaignSender::class)->send($recipient->id);
+
+        $this->assertSame([], $this->fakeSes->sentEmails);
+        $this->assertSame(CrmCampaignRecipient::STATUS_SENDING, $recipient->refresh()->status);
+    }
+
     public function test_throttling_schedules_a_retry_with_backoff(): void
     {
         $this->travelTo(now()->startOfSecond());

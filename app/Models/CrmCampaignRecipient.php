@@ -26,6 +26,9 @@ class CrmCampaignRecipient extends Model
     /** Claimed by the dispatcher; a send job is on the queue. */
     public const STATUS_QUEUED = 'queued';
     /** Accepted by Amazon SES; not proof of inbox delivery. */
+    /** Claimed by a send job; the SES call may be in flight. */
+    public const STATUS_SENDING = 'sending';
+
     public const STATUS_SENT = 'sent';
     /** Permanent error, retries used up, or an unknown result. */
     public const STATUS_FAILED = 'failed';
@@ -37,6 +40,7 @@ class CrmCampaignRecipient extends Model
     public const STATUSES = [
         self::STATUS_PENDING,
         self::STATUS_QUEUED,
+        self::STATUS_SENDING,
         self::STATUS_SENT,
         self::STATUS_FAILED,
         self::STATUS_SKIPPED,

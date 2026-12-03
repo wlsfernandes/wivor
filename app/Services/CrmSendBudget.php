@@ -6,7 +6,7 @@ use App\Models\CrmCampaignRecipient;
 
 /**
  * How many CRM emails may be claimed now, across all campaigns: one minute of sending at the
- * configured rate, never past the rolling 24-hour limit. Recipients already queued count against
+ * configured rate, never past the rolling 24-hour limit. Recipients already queued or being sent count against
  * both, so jobs never pile up while a worker is down.
  */
 class CrmSendBudget
@@ -29,9 +29,12 @@ class CrmSendBudget
         return CrmCampaignRecipient::query()->where('sent_at', '>=', now()->subDay())->count();
     }
 
+    /** Recipients claimed by the dispatcher or by a send job: queued plus sending. */
     public function queuedCount(): int
     {
-        return CrmCampaignRecipient::query()->where('status', CrmCampaignRecipient::STATUS_QUEUED)->count();
+        return CrmCampaignRecipient::query()
+            ->whereIn('status', [CrmCampaignRecipient::STATUS_QUEUED, CrmCampaignRecipient::STATUS_SENDING])
+            ->count();
     }
 
     public function ratePerSecond(): float

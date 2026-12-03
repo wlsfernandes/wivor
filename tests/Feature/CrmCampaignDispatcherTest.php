@@ -6,6 +6,7 @@ use App\Jobs\SendCrmCampaignEmail;
 use App\Models\CrmCampaign;
 use App\Models\CrmCampaignRecipient;
 use App\Services\CrmCampaignDispatcher;
+use App\Services\CrmCampaignSender;
 use App\Services\CrmDeliveryControl;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -145,6 +146,56 @@ class CrmCampaignDispatcherTest extends TestCase
         $this->assertSame(CrmCampaignRecipient::STATUS_PENDING, $stale->refresh()->status);
         $this->assertSame(0, $stale->attempt_count);
         $this->assertSame(CrmCampaignRecipient::STATUS_QUEUED, $recent->refresh()->status);
+    }
+
+    public function test_stale_sending_recipient_fails_with_an_unknown_result_and_is_never_resent(): void
+    {
+        $campaign = $this->campaignInStatus(CrmCampaign::STATUS_SENDING);
+        $stale = $this->campaignRecipient($campaign, 'stale@example.com', ['status' => CrmCampaignRecipient::STATUS_SENDING, 'updated_at' => now()->subMinutes(11)]);
+        $recent = $this->campaignRecipient($campaign, 'recent@example.com', ['status' => CrmCampaignRecipient::STATUS_SENDING, 'updated_at' => now()->subMinutes(5)]);
+
+        $result = app(CrmCampaignDispatcher::class)->dispatch();
+
+        $this->assertSame(1, $result['abandoned']);
+        $this->assertSame(CrmCampaignRecipient::STATUS_FAILED, $stale->refresh()->status);
+        $this->assertSame(CrmCampaignSender::AMBIGUOUS_RESULT_ERROR, $stale->last_error);
+        $this->assertNull($stale->next_attempt_at);
+        $this->assertSame(CrmCampaignRecipient::STATUS_SENDING, $recent->refresh()->status);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_stale_queued_recipient_of_a_cancelled_campaign_is_skipped(): void
+    {
+        $campaign = $this->campaignInStatus(CrmCampaign::STATUS_CANCELLED);
+        $stale = $this->campaignRecipient($campaign, 'stale@example.com', ['status' => CrmCampaignRecipient::STATUS_QUEUED, 'updated_at' => now()->subMinutes(31)]);
+
+        app(CrmCampaignDispatcher::class)->dispatch();
+
+        $this->assertSame(CrmCampaignRecipient::STATUS_SKIPPED, $stale->refresh()->status);
+    }
+
+    public function test_campaign_with_a_sending_recipient_is_not_completed(): void
+    {
+        $campaign = $this->campaignInStatus(CrmCampaign::STATUS_SENDING);
+        $this->campaignRecipient($campaign, 'sent@example.com', ['status' => CrmCampaignRecipient::STATUS_SENT]);
+        $this->campaignRecipient($campaign, 'inflight@example.com', ['status' => CrmCampaignRecipient::STATUS_SENDING]);
+
+        app(CrmCampaignDispatcher::class)->dispatch();
+
+        $this->assertSame(CrmCampaign::STATUS_SENDING, $campaign->refresh()->status);
+    }
+
+    public function test_sending_recipients_use_up_the_per_minute_budget(): void
+    {
+        $campaign = $this->campaignInStatus(CrmCampaign::STATUS_SENDING);
+        $this->pendingRecipients($campaign, 10);
+        for ($index = 0; $index < 55; $index++) {
+            $this->campaignRecipient($campaign, "inflight{$index}@example.com", ['status' => CrmCampaignRecipient::STATUS_SENDING]);
+        }
+
+        $result = app(CrmCampaignDispatcher::class)->dispatch();
+
+        $this->assertSame(5, $result['claimed']);
     }
 
     public function test_campaign_completes_when_every_recipient_has_a_final_status(): void

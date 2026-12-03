@@ -61,7 +61,22 @@ class CrmCampaignSender
             return;
         }
 
+        if (! $this->claimForSending($recipient)) {
+            return;
+        }
+
         $this->deliver($recipient);
+    }
+
+    /** Atomic, so two jobs for one recipient can never both reach SES. */
+    private function claimForSending(CrmCampaignRecipient $recipient): bool
+    {
+        $claimedRows = CrmCampaignRecipient::query()
+            ->whereKey($recipient->id)
+            ->where('status', CrmCampaignRecipient::STATUS_QUEUED)
+            ->update(['status' => CrmCampaignRecipient::STATUS_SENDING, 'updated_at' => now()]);
+
+        return $claimedRows === 1;
     }
 
     private function deliver(CrmCampaignRecipient $recipient): void
