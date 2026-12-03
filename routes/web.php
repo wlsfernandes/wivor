@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\CrmSesNotificationController;
 use App\Http\Controllers\CrmUnsubscribeController;
 use App\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
@@ -23,3 +24,9 @@ Route::middleware(['signed', 'throttle:30,1'])->group(function () {
         ->withoutMiddleware(PreventRequestForgery::class)
         ->name('crm.unsubscribe.store');
 });
+
+// Amazon SNS posts SES bounce and complaint events here; the AWS signature replaces CSRF.
+Route::post('/crm/ses/notifications', CrmSesNotificationController::class)
+    ->withoutMiddleware(PreventRequestForgery::class)
+    ->middleware('throttle:120,1')
+    ->name('crm.ses.notifications');
