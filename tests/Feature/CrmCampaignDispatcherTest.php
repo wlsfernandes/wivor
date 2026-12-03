@@ -7,6 +7,7 @@ use App\Models\CrmCampaign;
 use App\Models\CrmCampaignRecipient;
 use App\Services\CrmCampaignDispatcher;
 use App\Services\CrmDeliveryControl;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\BuildsCrmSendingFixtures;
@@ -180,6 +181,19 @@ class CrmCampaignDispatcherTest extends TestCase
 
         $this->assertSame(CrmCampaign::STATUS_SENDING, $campaign->refresh()->status);
         Queue::assertPushed(SendCrmCampaignEmail::class, 1);
+    }
+
+    public function test_dispatcher_is_scheduled_every_minute_with_a_short_overlap_lock(): void
+    {
+        $events = collect(app(Schedule::class)->events())
+            ->filter(fn ($event): bool => str_contains($event->command, 'crm:dispatch-campaigns'));
+
+        $this->assertCount(1, $events);
+        $event = $events->first();
+        $this->assertSame('* * * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+        $this->assertSame(10, $event->expiresAt);
+        $this->assertTrue($event->onOneServer);
     }
 
     private function pendingRecipients(CrmCampaign $campaign, int $count): void

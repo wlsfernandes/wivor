@@ -26,7 +26,8 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('media:enforce-retention')->dailyAt('02:15')->withoutOverlapping();
         $schedule->command('crm:purge-import-files')->dailyAt('02:45')->withoutOverlapping();
-        $schedule->command('crm:dispatch-campaigns')->everyMinute()->withoutOverlapping()->onOneServer();
+        // Short mutex expiry: a hard-killed run must not block CRM sending for the default 24 hours.
+        $schedule->command('crm:dispatch-campaigns')->everyMinute()->withoutOverlapping(10)->onOneServer();
     }
 
     /**
