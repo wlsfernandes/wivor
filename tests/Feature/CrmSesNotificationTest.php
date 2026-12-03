@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessSesNotification;
 use App\Models\CrmCampaign;
 use App\Models\CrmCampaignRecipient;
 use App\Models\CrmDeliveryState;
 use App\Models\CrmSuppression;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\BuildsCrmSendingFixtures;
 use Tests\Support\SignsSnsMessages;
 use Tests\TestCase;
@@ -81,6 +83,31 @@ class CrmSesNotificationTest extends TestCase
         $this->assertSame(CrmSuppression::REASON_BOUNCE, $suppression->reason);
         $this->assertSame(CrmSuppression::CATEGORY_ALL, $suppression->category);
         $this->assertSame(CrmCampaignRecipient::STATUS_BOUNCED, $recipient->refresh()->status);
+    }
+
+    public function test_queued_payload_keeps_only_what_the_handler_reads(): void
+    {
+        Queue::fake();
+        $event = $this->bounceEvent('msg-1', 'ana@example.com');
+        $event['mail'] += [
+            'destination' => ['ana@example.com'],
+            'commonHeaders' => ['to' => ['ana@example.com'], 'subject' => 'Your photos are live'],
+            'headers' => [['name' => 'List-Unsubscribe', 'value' => '<https://wivor.test/unsubscribe/1?signature=abc>']],
+        ];
+        $event['bounce']['feedbackId'] = 'feedback-1';
+        $event['bounce']['bouncedRecipients'][0]['diagnosticCode'] = 'smtp; 550 mailbox full';
+
+        $this->postSnsMessage($this->sesNotification($event))->assertNoContent();
+
+        Queue::assertPushed(ProcessSesNotification::class, function (ProcessSesNotification $job): bool {
+            $this->assertSame([
+                'eventType' => 'Bounce',
+                'mail' => ['messageId' => 'msg-1'],
+                'bounce' => ['bounceType' => 'Permanent', 'bouncedRecipients' => [['emailAddress' => 'ana@example.com']]],
+            ], $job->sesEvent);
+
+            return true;
+        });
     }
 
     public function test_transient_bounce_changes_nothing(): void

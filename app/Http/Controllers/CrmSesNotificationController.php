@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -26,6 +27,8 @@ class CrmSesNotificationController extends Controller
 
     private const SUBSCRIBE_TIMEOUT_SECONDS = 10;
 
+    private const LOGGED_TYPE_MAX_LENGTH = 40;
+
     public function __invoke(Request $request, MessageValidator $validator): Response
     {
         try {
@@ -39,11 +42,52 @@ class CrmSesNotificationController extends Controller
 
         match ($message['Type']) {
             self::TYPE_SUBSCRIPTION_CONFIRMATION => $this->confirmSubscription((string) $message['SubscribeURL']),
-            self::TYPE_NOTIFICATION => ProcessSesNotification::dispatch(json_decode((string) $message['Message'], true) ?: []),
+            self::TYPE_NOTIFICATION => ProcessSesNotification::dispatch($this->minimalSesEvent(json_decode((string) $message['Message'], true) ?: [])),
             default => null,
         };
 
         return response()->noContent();
+    }
+
+    /**
+     * Keep only what CrmSesNotificationHandler reads, so recipient lists, headers (with the signed
+     * unsubscribe URL) and feedback text never reach the queue payload.
+     *
+     * @param array<string, mixed> $sesEvent
+     * @return array<string, mixed>
+     */
+    private function minimalSesEvent(array $sesEvent): array
+    {
+        $minimalEvent = array_filter([
+            'eventType' => $sesEvent['eventType'] ?? null,
+            'notificationType' => $sesEvent['notificationType'] ?? null,
+            'mail' => array_filter(['messageId' => $sesEvent['mail']['messageId'] ?? null]),
+        ]);
+
+        if (isset($sesEvent['bounce'])) {
+            $minimalEvent['bounce'] = array_filter([
+                'bounceType' => $sesEvent['bounce']['bounceType'] ?? null,
+                'bouncedRecipients' => $this->emailAddressesOnly($sesEvent['bounce']['bouncedRecipients'] ?? []),
+            ]);
+        }
+
+        if (isset($sesEvent['complaint'])) {
+            $minimalEvent['complaint'] = ['complainedRecipients' => $this->emailAddressesOnly($sesEvent['complaint']['complainedRecipients'] ?? [])];
+        }
+
+        return $minimalEvent;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $affectedRecipients
+     * @return list<array{emailAddress: mixed}>
+     */
+    private function emailAddressesOnly(array $affectedRecipients): array
+    {
+        return array_values(array_map(
+            fn (array $affectedRecipient): array => ['emailAddress' => $affectedRecipient['emailAddress'] ?? null],
+            array_filter($affectedRecipients, 'is_array')
+        ));
     }
 
     private function assertFromConfiguredTopic(Message $message, MessageValidator $validator): void
@@ -51,7 +95,7 @@ class CrmSesNotificationController extends Controller
         $expectedTopicArn = (string) config('crm.ses.sns_topic_arn');
 
         if ($expectedTopicArn === '' || $message['TopicArn'] !== $expectedTopicArn || ! $validator->isValid($message)) {
-            Log::warning('Rejected SES notification.', ['event' => 'crm.ses.rejected', 'reason' => 'signature_or_topic', 'sns_type' => $message['Type']]);
+            Log::warning('Rejected SES notification.', ['event' => 'crm.ses.rejected', 'reason' => 'signature_or_topic', 'sns_type' => Str::limit((string) $message['Type'], self::LOGGED_TYPE_MAX_LENGTH)]);
             abort(403);
         }
     }
