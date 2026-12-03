@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\CrmCampaignActionController as AdminCrmCampaignAc
 use App\Http\Controllers\Admin\CrmCampaignController as AdminCrmCampaignController;
 use App\Http\Controllers\Admin\CrmContactController as AdminCrmContactController;
 use App\Http\Controllers\Admin\CrmDashboardController as AdminCrmDashboardController;
+use App\Http\Controllers\Admin\CrmDeliveryController as AdminCrmDeliveryController;
 use App\Http\Controllers\Admin\CrmEventParticipantController as AdminCrmEventParticipantController;
 use App\Http\Controllers\Admin\CrmImportController as AdminCrmImportController;
 use App\Http\Controllers\Admin\CrmImportMappingController as AdminCrmImportMappingController;
@@ -108,4 +109,7 @@ Route::middleware(['auth', 'can:access-admin'])->group(function () {
     Route::post('/admin/crm/campaigns/{campaign}/schedule', [AdminCrmCampaignActionController::class, 'schedule'])->name('admin.crm.campaigns.schedule');
     Route::post('/admin/crm/campaigns/{campaign}/unschedule', [AdminCrmCampaignActionController::class, 'unschedule'])->name('admin.crm.campaigns.unschedule');
     Route::post('/admin/crm/campaigns/{campaign}/cancel', [AdminCrmCampaignActionController::class, 'cancel'])->name('admin.crm.campaigns.cancel');
+    Route::post('/admin/crm/campaigns/{campaign}/pause', [AdminCrmCampaignActionController::class, 'pause'])->name('admin.crm.campaigns.pause');
+    Route::post('/admin/crm/campaigns/{campaign}/resume', [AdminCrmCampaignActionController::class, 'resume'])->name('admin.crm.campaigns.resume');
+    Route::post('/admin/crm/delivery/resume', [AdminCrmDeliveryController::class, 'resume'])->name('admin.crm.delivery.resume');
 });

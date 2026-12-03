@@ -10,6 +10,7 @@ use App\Models\CrmTemplate;
 use App\Models\Event;
 use App\Services\CrmAudienceBuilder;
 use App\Services\CrmCampaignContentValidator;
+use App\Services\CrmCampaignDeliveryReport;
 use App\Services\CrmCampaignService;
 use App\Services\CrmPersonalizer;
 use Illuminate\Http\RedirectResponse;
@@ -51,7 +52,7 @@ class CrmCampaignController extends Controller
         return redirect()->route('admin.crm.campaigns.show', $campaign)->with('success', 'Draft saved.');
     }
 
-    public function show(CrmCampaign $campaign, CrmAudienceBuilder $audienceBuilder, CrmCampaignContentValidator $contentValidator): View
+    public function show(CrmCampaign $campaign, CrmAudienceBuilder $audienceBuilder, CrmCampaignContentValidator $contentValidator, CrmCampaignDeliveryReport $deliveryReport): View
     {
         return view('admin.crm.campaigns.show', [
             'campaign' => $campaign->load(['events:id,title', 'author:id,name']),
@@ -59,6 +60,10 @@ class CrmCampaignController extends Controller
                 ? $audienceBuilder->counts($campaign)
                 : ['candidates' => $campaign->intended_count + $campaign->ineligible_count, 'eligible' => $campaign->intended_count, 'ineligible' => $campaign->ineligible_count],
             'contentErrors' => $contentValidator->campaignErrors($campaign),
+            'delivery' => $campaign->isDraft() ? null : [
+                'statusCounts' => $deliveryReport->statusCounts($campaign),
+                'rates' => $deliveryReport->rates($campaign),
+            ],
         ]);
     }
 

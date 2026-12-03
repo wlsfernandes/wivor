@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 /**
- * Preview, test, schedule and cancel campaigns.
+ * Preview, test, schedule, pause, resume and cancel campaigns.
  */
 class CrmCampaignActionController extends Controller
 {
@@ -58,6 +58,16 @@ class CrmCampaignActionController extends Controller
     public function cancel(Request $request, CrmCampaign $campaign): RedirectResponse
     {
         return $this->perform(fn () => $this->campaignService->cancel($campaign, $request->user()), $campaign, 'Campaign cancelled.');
+    }
+
+    public function pause(Request $request, CrmCampaign $campaign): RedirectResponse
+    {
+        return $this->perform(fn () => $this->campaignService->pause($campaign, $request->user()), $campaign, 'Campaign paused.');
+    }
+
+    public function resume(Request $request, CrmCampaign $campaign): RedirectResponse
+    {
+        return $this->perform(fn () => $this->campaignService->resume($campaign, $request->user()), $campaign, 'Campaign resumed.');
     }
 
     private function perform(callable $action, CrmCampaign $campaign, string $successMessage): RedirectResponse

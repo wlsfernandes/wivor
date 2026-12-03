@@ -42,6 +42,22 @@
             </div></div></div>
         </div>
 
+        @if ($delivery !== null)
+            <div class="card mb-3"><div class="card-body">
+                <h2 class="h5">Delivery</h2>
+                <div class="row g-3 mb-2">
+                    @foreach ($delivery['statusCounts'] as $recipientStatus => $total)
+                        <div class="col-6 col-md-3">
+                            <p class="text-muted mb-1">{{ ucfirst($recipientStatus) }}</p>
+                            <p class="h5 mb-0">{{ number_format($total) }}</p>
+                        </div>
+                    @endforeach
+                </div>
+                <p class="mb-1">Bounce rate {{ number_format($delivery['rates']['bounceRate'] * 100, 2) }}% · Complaint rate {{ number_format($delivery['rates']['complaintRate'] * 100, 2) }}%</p>
+                <p class="text-muted small mb-0">Sent means accepted by Amazon SES. It does not prove the email reached the inbox.</p>
+            </div></div>
+        @endif
+
         <div class="card mb-3"><div class="card-body">
             <dl class="row mb-0">
                 <dt class="col-sm-3">Audience</dt>
@@ -84,7 +100,21 @@
                 </form>
             @endif
 
-            @if (in_array($campaign->status, ['draft', 'scheduled', 'paused'], true))
+            @if ($campaign->status === 'sending')
+                <form method="POST" action="{{ route('admin.crm.campaigns.pause', $campaign) }}">
+                    @csrf
+                    <button class="btn btn-outline-warning">Pause sending</button>
+                </form>
+            @endif
+
+            @if ($campaign->status === 'paused')
+                <form method="POST" action="{{ route('admin.crm.campaigns.resume', $campaign) }}">
+                    @csrf
+                    <button class="btn btn-outline-success">Resume sending</button>
+                </form>
+            @endif
+
+            @if (in_array($campaign->status, ['draft', 'scheduled', 'sending', 'paused'], true))
                 <form method="POST" action="{{ route('admin.crm.campaigns.cancel', $campaign) }}" onsubmit="return confirm('Cancel this campaign? This cannot be undone.')">
                     @csrf
                     <button class="btn btn-outline-danger">Cancel campaign</button>
@@ -99,6 +129,5 @@
                 </form>
             @endif
         </div></div>
-        <p class="text-muted small mt-2">Scheduled campaigns are not sent yet: the delivery engine arrives in the next phase.</p>
     </div>
 @endsection
