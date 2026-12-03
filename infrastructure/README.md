@@ -32,7 +32,7 @@ CRM campaigns send through Amazon SES with the `crm_ses` mailer. Receipts, passw
 
 ### Limits
 
-Defaults are 1 email per second and 2,000 per rolling 24 hours. Check SES › Account dashboard, then raise `CRM_SEND_RATE_PER_SECOND` and `CRM_DAILY_LIMIT` to about 80% of the real quota.
+Defaults are 1 email per second and 2,000 per rolling 24 hours. Check SES › Account dashboard, then raise `CRM_SEND_RATE_PER_SECOND` and `CRM_DAILY_LIMIT` to about 80% of the real quota. If `CRM_SEND_RATE_PER_SECOND` is raised a lot, also raise the `throttle:120,1` limit on `/crm/ses/notifications` (routes/web.php), because SNS may drop notifications it cannot deliver.
 
 ### Manual concurrency check (PostgreSQL)
 
@@ -41,7 +41,7 @@ The SQLite test suite cannot prove the `lockForUpdate()` claim. On a PostgreSQL 
 ### Rollback
 
 1. Pause sending from the CRM dashboard. If the dashboard is unavailable, set `CRM_SEND_RATE_PER_SECOND=0` and run `php artisan config:cache`.
-2. Deploy the previous release. It has no `crm:dispatch-campaigns` schedule entry.
-3. Run `php artisan migrate:rollback --step=1`. This removes the recipient delivery columns and the `crm_delivery_state` table. Delivery history (sent times, SES message ids, errors) is lost; suppressions stay.
+2. Run `php artisan migrate:rollback --step=1` while the current release is still deployed (the previous release no longer has the migration file, so rolling back afterwards would skip it). This removes the recipient delivery columns and the `crm_delivery_state` table. Delivery history (sent times, SES message ids, errors) is lost; suppressions stay.
+3. Deploy the previous release. It has no `crm:dispatch-campaigns` schedule entry.
 
 Emails already sent cannot be recalled.

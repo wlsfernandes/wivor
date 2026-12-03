@@ -151,7 +151,7 @@ Phase 1 — Inspect and establish foundation
 - [x] Configure queued workers/scheduler; provide safe production deployment instructions.
 - [x] Integrate existing SMTP, retries, transient/permanent error handling and auto-pauses.
 - [x] Implement real unsubscribe/preference endpoints; attach appropriate headers and footer.
-- [x] Verify no campaign can exceed global quotas even with concurrent workers. (SES; concurrency check is manual, see infrastructure/README.md)
+- [ ] Verify no campaign can exceed global quotas even with concurrent workers. (pending manual PostgreSQL check, see infrastructure/README.md)
 - [x] Test SMTP temporary errors, permanent rejections, ambiguous disconnects and cancellation mid-send.
       Phase 5 — Analytics, QA and rollout
 - [ ] Build admin campaign reporting and recipient logs with honest delivery statuses.

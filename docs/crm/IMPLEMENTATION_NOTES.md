@@ -64,7 +64,7 @@ All `down()` methods drop the tables, so the migrations are reversible. Money is
 - Postal address comes from `CRM_POSTAL_ADDRESS`; scheduling is blocked while it is empty. Default (owner-provided, 2026-10-29): 382 Scarlet Rose Way, Hoschton, GA 30548. Transactional emails read the same value, replacing the old hardcoded Decatur address.
 - Send times are entered and shown in Eastern time (`CrmCampaign::SCHEDULE_TIMEZONE`, America/New_York) and stored in UTC.
 - Unused TinyMCE 5 (theme leftover, out of support) was removed; Quill is the only editor.
-- Phase 4 (2026-12): `crm:dispatch-campaigns` runs every minute, with a 10-minute overlap lock. It starts due campaigns and queues at most one minute of `SendCrmCampaignEmail` jobs on the `crm` queue, within `CRM_SEND_RATE_PER_SECOND` and the rolling `CRM_DAILY_LIMIT`. Campaigns send through Amazon SES (`crm_ses` mailer); transactional mail is unchanged. Each email has a signed unsubscribe link and RFC 8058 one-click headers. SES bounces and complaints arrive through SNS at `/crm/ses/notifications` and become `all`-category suppressions. High bounce or complaint rates pause all CRM sending until an administrator resumes it. Deployment steps: `infrastructure/README.md`.
+- Phase 4 (2026-12): `crm:dispatch-campaigns` runs every minute, with a 10-minute overlap lock. It starts due campaigns and queues at most one minute of `SendCrmCampaignEmail` jobs on the `crm` queue, within `CRM_SEND_RATE_PER_SECOND` and the rolling `CRM_DAILY_LIMIT`. Campaigns send through Amazon SES (`crm_ses` mailer); transactional mail is unchanged. Each email has a signed unsubscribe link and RFC 8058 one-click headers. SES bounces and complaints arrive through SNS at `/crm/ses/notifications` and become `all`-category suppressions. High bounce or complaint rates pause all CRM sending until an administrator resumes it. A recipient is `sending` while its job may be talking to SES; if still `sending` after 10 minutes it becomes `failed` (unknown result) and is never retried. Deployment steps: `infrastructure/README.md`.
 
 ## 7. Open risks
 
@@ -73,7 +73,6 @@ All `down()` methods drop the tables, so the migrations are reversible. Money is
 - "Sent" means accepted by Amazon SES, not delivered to the inbox. Only bounces and complaints come back.
 - Photographers (future audience) and event participants share the `operational` category: "Stop emails like this" from one stops both.
 - CAN-SPAM needs a postal address in promotional and newsletter emails; the owner must decide before sending those categories (see the Phase 4 spec, section 10).
-- Two queue workers could run the same stale job twice in rare cases. Production runs one worker; keep it that way or add a claim token.
 
 ## 8. Task checklist
 
