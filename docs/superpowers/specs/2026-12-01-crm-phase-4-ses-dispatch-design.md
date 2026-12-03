@@ -1,7 +1,7 @@
 # CRM Phase 4 — Sending campaigns through Amazon SES
 
 Date: 2026-12-01
-Status: Design approved in conversation; awaiting written spec review
+Status: Approved (2026-12-03)
 Related: `docs/crm/implementation_plan.md` (Phase 4), `docs/crm/IMPLEMENTATION_NOTES.md`
 
 ## 1. Goal
