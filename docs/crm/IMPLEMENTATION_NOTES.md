@@ -64,14 +64,16 @@ All `down()` methods drop the tables, so the migrations are reversible. Money is
 - Postal address comes from `CRM_POSTAL_ADDRESS`; scheduling is blocked while it is empty. Default (owner-provided, 2026-10-29): 382 Scarlet Rose Way, Hoschton, GA 30548. Transactional emails read the same value, replacing the old hardcoded Decatur address.
 - Send times are entered and shown in Eastern time (`CrmCampaign::SCHEDULE_TIMEZONE`, America/New_York) and stored in UTC.
 - Unused TinyMCE 5 (theme leftover, out of support) was removed; Quill is the only editor.
-- Scheduled campaigns are not sent until Phase 4 adds the dispatcher; recipients stay `pending`.
+- Phase 4 (2026-12): `crm:dispatch-campaigns` runs every minute, with a 10-minute overlap lock. It starts due campaigns and queues at most one minute of `SendCrmCampaignEmail` jobs on the `crm` queue, within `CRM_SEND_RATE_PER_SECOND` and the rolling `CRM_DAILY_LIMIT`. Campaigns send through Amazon SES (`crm_ses` mailer); transactional mail is unchanged. Each email has a signed unsubscribe link and RFC 8058 one-click headers. SES bounces and complaints arrive through SNS at `/crm/ses/notifications` and become `all`-category suppressions. High bounce or complaint rates pause all CRM sending until an administrator resumes it. Deployment steps: `infrastructure/README.md`.
 
 ## 7. Open risks
 
 - Marketing consent for imported participants is unknown; promotional/newsletter sending will be blocked for every imported contact until real evidence exists.
 - Queue default `sync` in config: if production `.env` also says `sync`, imports and sends would run inside web requests. Must confirm production uses `database`.
-- Running CRM sends through the same SMTP account as receipts and password resets: quotas must reserve capacity for transactional mail.
-- SMTP acceptance is the only delivery signal available unless the provider offers webhooks.
+- "Sent" means accepted by Amazon SES, not delivered to the inbox. Only bounces and complaints come back.
+- Photographers (future audience) and event participants share the `operational` category: "Stop emails like this" from one stops both.
+- CAN-SPAM needs a postal address in promotional and newsletter emails; the owner must decide before sending those categories (see the Phase 4 spec, section 10).
+- Two queue workers could run the same stale job twice in rare cases. Production runs one worker; keep it that way or add a claim token.
 
 ## 8. Task checklist
 
@@ -82,5 +84,5 @@ All `down()` methods drop the tables, so the migrations are reversible. Money is
 - [x] Phase 1: migration `2026_10_29_000000_create_crm_directory_tables`, models, `access-admin` gate reuse, CRM dashboard, tests
 - [x] Phase 2: CSV upload (private `local` disk, 5 MB, encoding and delimiter detection), column mapping with presets, preview, queued idempotent import (`ProcessCrmImport`), status/retry, spreadsheet-safe error report, contacts and event participant pages, admin-only event shortcuts, `crm:import-buyers`, daily `crm:purge-import-files` (30-day retention)
 - [x] Phase 3: eligibility rules (`CrmAudienceBuilder`), templates, campaigns with Quill editor and sanitized HTML source, personalization allowlist, sandboxed desktop/mobile preview, test send to the signed-in admin only, schedule/unschedule/cancel with recipient snapshot
-- [ ] Phase 4: delivery policy, dispatcher, unsubscribe
+- [x] Phase 4: delivery policy, dispatcher, unsubscribe (Amazon SES, see spec 2026-12-01)
 - [ ] Phase 5: reporting, QA, rollout docs

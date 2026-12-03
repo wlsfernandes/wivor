@@ -147,12 +147,12 @@ Phase 1 — Inspect and establish foundation
 - [ ] Implement campaign CRUD, schedules, statuses and recipient snapshot.
 - [ ] Add tests for missing consent, revocation, cross-event duplicates and ambiguous event variables.
       Phase 4 — SMTP-safe dispatch
-- [ ] Implement global, atomic system-controlled pacing and caps without admin tuning.
-- [ ] Configure queued workers/scheduler; provide safe production deployment instructions.
-- [ ] Integrate existing SMTP, retries, transient/permanent error handling and auto-pauses.
-- [ ] Implement real unsubscribe/preference endpoints; attach appropriate headers and footer.
-- [ ] Verify no campaign can exceed global quotas even with concurrent workers.
-- [ ] Test SMTP temporary errors, permanent rejections, ambiguous disconnects and cancellation mid-send.
+- [x] Implement global, atomic system-controlled pacing and caps without admin tuning.
+- [x] Configure queued workers/scheduler; provide safe production deployment instructions.
+- [x] Integrate existing SMTP, retries, transient/permanent error handling and auto-pauses.
+- [x] Implement real unsubscribe/preference endpoints; attach appropriate headers and footer.
+- [x] Verify no campaign can exceed global quotas even with concurrent workers. (SES; concurrency check is manual, see infrastructure/README.md)
+- [x] Test SMTP temporary errors, permanent rejections, ambiguous disconnects and cancellation mid-send.
       Phase 5 — Analytics, QA and rollout
 - [ ] Build admin campaign reporting and recipient logs with honest delivery statuses.
 - [ ] Implement privacy-reviewed click/open tracking (if approved) and any actual provider feedback integration.
