@@ -8,6 +8,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Queue\SerializesModels;
 
 /** Sends one already-rendered CRM campaign email with its plain-text alternative. */
@@ -15,8 +16,14 @@ class CrmCampaignMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public CrmRenderedEmail $email)
+    /** @param array<string, string> $extraHeaders list-unsubscribe and SES headers added for real sends */
+    public function __construct(public CrmRenderedEmail $email, public array $extraHeaders = [])
     {
+    }
+
+    public function headers(): Headers
+    {
+        return new Headers(text: $this->extraHeaders);
     }
 
     public function envelope(): Envelope

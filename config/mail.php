@@ -49,6 +49,17 @@ return [
             'transport' => 'ses',
         ],
 
+        // CRM campaigns only. Use a least-privilege IAM user that can only call ses:SendRawEmail.
+        'crm_ses' => [
+            'transport' => 'ses',
+            'key' => env('CRM_SES_KEY') ?: env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('CRM_SES_SECRET') ?: env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('CRM_SES_REGION') ?: env('AWS_DEFAULT_REGION', 'us-east-1'),
+            // The send job owns retries: an SDK retry after a timeout could deliver the same email twice.
+            'retries' => 0,
+            'http' => ['connect_timeout' => 5, 'timeout' => 30],
+        ],
+
         'mailgun' => [
             'transport' => 'mailgun',
         ],
