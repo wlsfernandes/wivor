@@ -14,10 +14,41 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $event_id
  * @property string $status
  * @property int $attempt_count
+ * @property \Illuminate\Support\Carbon|null $sent_at
+ * @property \Illuminate\Support\Carbon|null $next_attempt_at
+ * @property string|null $provider_message_id
+ * @property string|null $last_error
  */
 class CrmCampaignRecipient extends Model
 {
+    /** Waiting for the dispatcher to claim it. */
     public const STATUS_PENDING = 'pending';
+    /** Claimed by the dispatcher; a send job is on the queue. */
+    public const STATUS_QUEUED = 'queued';
+    /** Accepted by Amazon SES; not proof of inbox delivery. */
+    public const STATUS_SENT = 'sent';
+    /** Permanent error, retries used up, or an unknown result. */
+    public const STATUS_FAILED = 'failed';
+    /** Not sent because of suppression, revoked consent or campaign cancellation. */
+    public const STATUS_SKIPPED = 'skipped';
+    public const STATUS_BOUNCED = 'bounced';
+    public const STATUS_COMPLAINED = 'complained';
+
+    public const STATUSES = [
+        self::STATUS_PENDING,
+        self::STATUS_QUEUED,
+        self::STATUS_SENT,
+        self::STATUS_FAILED,
+        self::STATUS_SKIPPED,
+        self::STATUS_BOUNCED,
+        self::STATUS_COMPLAINED,
+    ];
+
+    /** @var array<string, string> */
+    protected $casts = [
+        'sent_at' => 'datetime',
+        'next_attempt_at' => 'datetime',
+    ];
 
     public function campaign(): BelongsTo
     {
