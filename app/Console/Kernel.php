@@ -26,6 +26,7 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('media:enforce-retention')->dailyAt('02:15')->withoutOverlapping();
         $schedule->command('crm:purge-import-files')->dailyAt('02:45')->withoutOverlapping();
+        $schedule->command('crm:dispatch-campaigns')->everyMinute()->withoutOverlapping()->onOneServer();
     }
 
     /**
