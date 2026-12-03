@@ -7,6 +7,7 @@ use App\Models\CrmCampaignRecipient;
 use App\Models\CrmContact;
 use App\Models\CrmSuppression;
 use App\Models\Event;
+use App\Models\User;
 use App\Services\CrmCampaignService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -107,16 +108,17 @@ class CrmCampaignSchedulingTest extends TestCase
         $this->assertSame(0, $campaign->recipients()->count());
     }
 
-    public function test_cancel_stops_draft_or_scheduled_campaigns_only(): void
+    public function test_cancelled_campaign_cannot_be_cancelled_again(): void
     {
         $campaign = $this->campaign([$this->event('River Run')]);
         $service = app(CrmCampaignService::class);
+        $administrator = User::factory()->createOne();
 
-        $service->cancel($campaign);
+        $service->cancel($campaign, $administrator);
         $this->assertSame(CrmCampaign::STATUS_CANCELLED, $campaign->refresh()->status);
 
         $this->expectExceptionMessage('This campaign can no longer be cancelled.');
-        $service->cancel($campaign);
+        $service->cancel($campaign, $administrator);
     }
 
     /** @param list<Event> $events */

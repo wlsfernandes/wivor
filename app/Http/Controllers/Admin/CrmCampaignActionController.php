@@ -55,9 +55,9 @@ class CrmCampaignActionController extends Controller
         return $this->perform(fn () => $this->campaignService->unschedule($campaign), $campaign, 'Campaign moved back to draft.');
     }
 
-    public function cancel(CrmCampaign $campaign): RedirectResponse
+    public function cancel(Request $request, CrmCampaign $campaign): RedirectResponse
     {
-        return $this->perform(fn () => $this->campaignService->cancel($campaign), $campaign, 'Campaign cancelled.');
+        return $this->perform(fn () => $this->campaignService->cancel($campaign, $request->user()), $campaign, 'Campaign cancelled.');
     }
 
     private function perform(callable $action, CrmCampaign $campaign, string $successMessage): RedirectResponse

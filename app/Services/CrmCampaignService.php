@@ -25,8 +25,13 @@ class CrmCampaignService
     /** Fields an administrator may set on a draft. */
     private const DRAFT_FIELDS = ['title', 'category', 'audience_type', 'crm_template_id', 'subject', 'preview_text', 'body_html', 'text_body', 'cta_label', 'cta_url'];
 
-    /** Statuses from which a campaign may still be cancelled before Phase 4 adds sending. */
-    private const CANCELLABLE_STATUSES = [CrmCampaign::STATUS_DRAFT, CrmCampaign::STATUS_SCHEDULED, CrmCampaign::STATUS_PAUSED];
+    /** Statuses from which a campaign may still be cancelled. */
+    private const CANCELLABLE_STATUSES = [
+        CrmCampaign::STATUS_DRAFT,
+        CrmCampaign::STATUS_SCHEDULED,
+        CrmCampaign::STATUS_SENDING,
+        CrmCampaign::STATUS_PAUSED,
+    ];
 
     public function __construct(
         private readonly CrmAudienceBuilder $audienceBuilder,
@@ -163,19 +168,63 @@ class CrmCampaignService
         });
     }
 
-    /** @throws CrmCampaignStateException */
-    public function cancel(CrmCampaign $campaign): void
+    /**
+     * Pending recipients are skipped now; queued ones are skipped by their send job when it runs.
+     *
+     * @throws CrmCampaignStateException
+     */
+    public function cancel(CrmCampaign $campaign, User $administrator): void
     {
-        $wasCancelled = CrmCampaign::query()
+        DB::transaction(function () use ($campaign): void {
+            $cancelledRows = CrmCampaign::query()
+                ->whereKey($campaign->id)
+                ->whereIn('status', self::CANCELLABLE_STATUSES)
+                ->update(['status' => CrmCampaign::STATUS_CANCELLED]);
+
+            if ($cancelledRows === 0) {
+                throw new CrmCampaignStateException('This campaign can no longer be cancelled.');
+            }
+
+            CrmCampaignRecipient::query()
+                ->where('crm_campaign_id', $campaign->id)
+                ->where('status', CrmCampaignRecipient::STATUS_PENDING)
+                ->update(['status' => CrmCampaignRecipient::STATUS_SKIPPED, 'updated_at' => now()]);
+        });
+
+        Log::info('CRM campaign cancelled.', ['event' => 'crm.campaign.cancelled', 'crm_campaign_id' => $campaign->id, 'user_id' => $administrator->id]);
+    }
+
+    /**
+     * Queued send jobs of a paused campaign put their recipients back to pending when they run.
+     *
+     * @throws CrmCampaignStateException
+     */
+    public function pause(CrmCampaign $campaign, User $administrator): void
+    {
+        $this->transition($campaign, CrmCampaign::STATUS_SENDING, CrmCampaign::STATUS_PAUSED, 'Only sending campaigns can be paused.');
+
+        Log::info('CRM campaign paused.', ['event' => 'crm.campaign.paused', 'crm_campaign_id' => $campaign->id, 'user_id' => $administrator->id]);
+    }
+
+    /** @throws CrmCampaignStateException */
+    public function resume(CrmCampaign $campaign, User $administrator): void
+    {
+        $this->transition($campaign, CrmCampaign::STATUS_PAUSED, CrmCampaign::STATUS_SENDING, 'Only paused campaigns can be resumed.');
+
+        Log::info('CRM campaign resumed.', ['event' => 'crm.campaign.resumed', 'crm_campaign_id' => $campaign->id, 'user_id' => $administrator->id]);
+    }
+
+    /** @throws CrmCampaignStateException */
+    private function transition(CrmCampaign $campaign, string $fromStatus, string $toStatus, string $errorMessage): void
+    {
+        $changedRows = CrmCampaign::query()
             ->whereKey($campaign->id)
-            ->whereIn('status', self::CANCELLABLE_STATUSES)
-            ->update(['status' => CrmCampaign::STATUS_CANCELLED]);
+            ->where('status', $fromStatus)
+            ->update(['status' => $toStatus]);
 
-        if ($wasCancelled === 0) {
-            throw new CrmCampaignStateException('This campaign can no longer be cancelled.');
+        if ($changedRows === 0) {
+            throw new CrmCampaignStateException($errorMessage);
         }
-
-        Log::info('CRM campaign cancelled.', ['event' => 'crm.campaign.cancelled', 'crm_campaign_id' => $campaign->id]);
     }
 
     private function snapshotRecipients(CrmCampaign $campaign): void
