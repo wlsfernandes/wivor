@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Aws\Exception\AwsException;
+use Aws\Exception\CredentialsException;
 use GuzzleHttp\Exception\ConnectException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
@@ -18,7 +19,15 @@ class CrmSendFailureClassifier
     /** SES reports the daily quota with the same code as the rate limit; only the message differs. */
     private const DAILY_QUOTA_MESSAGE = 'Daily message quota exceeded';
 
-    private const REJECT_ERROR_CODES = ['MessageRejected', 'InvalidParameterValue'];
+    private const MESSAGE_REJECTED_ERROR_CODE = 'MessageRejected';
+
+    /**
+     * SES rejects with MessageRejected when the sender is unverified or, in the sandbox, the recipient is.
+     * That blocks the whole campaign, not one address.
+     */
+    private const UNVERIFIED_IDENTITY_MESSAGE = 'Email address is not verified';
+
+    private const REJECT_ERROR_CODES = [self::MESSAGE_REJECTED_ERROR_CODE, 'InvalidParameterValue'];
 
     private const PAUSE_ERROR_CODES = [
         'AccessDenied',
@@ -38,6 +47,11 @@ class CrmSendFailureClassifier
 
     public function classify(Throwable $failure): CrmSendFailure
     {
+        // Laravel's transport wraps only AwsException; missing credentials surface unwrapped and affect every email.
+        if ($failure instanceof CredentialsException) {
+            return CrmSendFailure::PauseSending;
+        }
+
         $awsException = $this->awsException($failure);
 
         if ($awsException === null) {
@@ -57,6 +71,11 @@ class CrmSendFailureClassifier
         }
 
         if (in_array($awsErrorCode, self::PAUSE_ERROR_CODES, true)) {
+            return CrmSendFailure::PauseSending;
+        }
+
+        if ($awsErrorCode === self::MESSAGE_REJECTED_ERROR_CODE
+            && str_contains((string) $awsException->getAwsErrorMessage(), self::UNVERIFIED_IDENTITY_MESSAGE)) {
             return CrmSendFailure::PauseSending;
         }
 

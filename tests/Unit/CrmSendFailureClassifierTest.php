@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\CrmSendFailure;
 use App\Services\CrmSendFailureClassifier;
+use Aws\Exception\CredentialsException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\FakeSesTransport;
@@ -53,6 +54,19 @@ class CrmSendFailureClassifierTest extends TestCase
         foreach (['AccessDenied', 'InvalidClientTokenId', 'SignatureDoesNotMatch', 'AccountSendingPausedException', 'MailFromDomainNotVerifiedException', 'ConfigurationSetDoesNotExist'] as $awsErrorCode) {
             $this->assertClassifiedAs(CrmSendFailure::PauseSending, FakeSesTransport::awsFailure($awsErrorCode), $awsErrorCode);
         }
+    }
+
+    public function test_unverified_identity_rejection_pauses_sending(): void
+    {
+        $this->assertClassifiedAs(CrmSendFailure::PauseSending, FakeSesTransport::awsFailure(
+            'MessageRejected',
+            'Email address is not verified. The following identities failed the check in region US-EAST-1: person@example.com'
+        ));
+    }
+
+    public function test_missing_aws_credentials_pause_sending(): void
+    {
+        $this->assertClassifiedAs(CrmSendFailure::PauseSending, new CredentialsException('Error retrieving credentials from the instance profile metadata service.'));
     }
 
     public function test_other_errors_are_unexpected(): void

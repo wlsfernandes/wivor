@@ -10,6 +10,7 @@ use App\Models\CrmDeliveryState;
 use App\Models\CrmSuppression;
 use App\Services\CrmCampaignSender;
 use App\Services\CrmDeliveryControl;
+use Aws\Exception\CredentialsException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
@@ -216,6 +217,37 @@ class SendCrmCampaignEmailTest extends TestCase
         $this->assertSame(0, $recipient->attempt_count);
         $this->assertTrue(CrmDeliveryState::current()->is_paused);
         $this->assertStringContainsString('AccessDenied', CrmDeliveryState::current()->pause_reason);
+    }
+
+    public function test_missing_aws_credentials_pause_crm_sending_without_counting_an_attempt(): void
+    {
+        $recipient = $this->queuedRecipient();
+        $this->fakeSes->failNextSendWith(new CredentialsException('Error retrieving credentials from the instance profile metadata service.'));
+
+        app(CrmCampaignSender::class)->send($recipient->id);
+
+        $recipient->refresh();
+        $this->assertSame(CrmCampaignRecipient::STATUS_PENDING, $recipient->status);
+        $this->assertSame(0, $recipient->attempt_count);
+        $this->assertTrue(CrmDeliveryState::current()->is_paused);
+        $this->assertStringContainsString('CredentialsException', CrmDeliveryState::current()->pause_reason);
+    }
+
+    public function test_unverified_identity_pauses_crm_sending_instead_of_failing_the_recipient(): void
+    {
+        $recipient = $this->queuedRecipient();
+        $this->fakeSes->failNextSendWith(FakeSesTransport::awsFailure(
+            'MessageRejected',
+            'Email address is not verified. The following identities failed the check in region US-EAST-1: person@example.com'
+        ));
+
+        app(CrmCampaignSender::class)->send($recipient->id);
+
+        $recipient->refresh();
+        $this->assertSame(CrmCampaignRecipient::STATUS_PENDING, $recipient->status);
+        $this->assertSame(0, $recipient->attempt_count);
+        $this->assertTrue(CrmDeliveryState::current()->is_paused);
+        $this->assertStringNotContainsString('person@example.com', CrmDeliveryState::current()->pause_reason);
     }
 
     public function test_timeout_after_sending_fails_without_retry(): void
