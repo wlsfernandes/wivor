@@ -75,5 +75,11 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('contact-form', function (Request $request) {
             return Limit::perMinute(5)->by($request->ip());
         });
+
+        // Per link, not per IP: one-click unsubscribes for many recipients arrive from the same mail provider servers.
+        // The signature is part of the key because this runs before `signed`, so forged requests never use up a real link's budget.
+        RateLimiter::for('crm-unsubscribe', function (Request $request) {
+            return Limit::perMinute(10)->by('crm-unsubscribe|'.$request->path().'|'.$request->query('signature'));
+        });
     }
 }

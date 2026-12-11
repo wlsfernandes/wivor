@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Route;
 Auth::routes(['register' => false, 'verify' => true]);
 
 // Unsubscribe links in CRM emails. The signature protects them, so the one-click POST from mail clients skips CSRF.
-Route::middleware(['signed', 'throttle:30,1'])->group(function () {
+// Throttled per link: mail providers send one-click POSTs for many recipients from the same IPs.
+Route::middleware(['signed', 'throttle:crm-unsubscribe'])->group(function () {
     Route::get('/crm/unsubscribe/{recipient}', [CrmUnsubscribeController::class, 'show'])->name('crm.unsubscribe');
     Route::post('/crm/unsubscribe/{recipient}', [CrmUnsubscribeController::class, 'store'])
         ->withoutMiddleware(PreventRequestForgery::class)

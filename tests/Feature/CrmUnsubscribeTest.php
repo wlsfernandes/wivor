@@ -102,6 +102,50 @@ class CrmUnsubscribeTest extends TestCase
         $this->assertDatabaseCount('crm_suppressions', 0);
     }
 
+    public function test_one_click_unsubscribes_of_many_recipients_from_one_mail_provider_ip_all_succeed(): void
+    {
+        $campaign = $this->campaignInStatus(CrmCampaign::STATUS_SENDING);
+        $mailProviderIp = '203.0.113.25';
+        $recipientCount = 40;
+
+        for ($recipientNumber = 1; $recipientNumber <= $recipientCount; $recipientNumber++) {
+            $recipient = $this->campaignRecipient($campaign, "person{$recipientNumber}@example.com", ['status' => CrmCampaignRecipient::STATUS_SENT]);
+
+            $this->withServerVariables(['REMOTE_ADDR' => $mailProviderIp])
+                ->post($this->unsubscribeUrl($recipient), ['List-Unsubscribe' => 'One-Click'])
+                ->assertOk();
+        }
+
+        $this->assertDatabaseCount('crm_suppressions', $recipientCount);
+    }
+
+    public function test_one_unsubscribe_link_is_throttled_after_ten_requests_per_minute(): void
+    {
+        $recipient = $this->sentRecipient();
+        $unsubscribeUrl = $this->unsubscribeUrl($recipient);
+
+        for ($requestNumber = 1; $requestNumber <= 10; $requestNumber++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$requestNumber}"])->get($unsubscribeUrl)->assertOk();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.99'])->get($unsubscribeUrl)->assertTooManyRequests();
+    }
+
+    public function test_forged_requests_do_not_use_up_the_real_link_budget(): void
+    {
+        $recipient = $this->sentRecipient();
+
+        // The forger is throttled on their own budget, so later attempts get 429 instead of 403; neither unsubscribes.
+        for ($requestNumber = 1; $requestNumber <= 15; $requestNumber++) {
+            $forgedStatus = $this->post(route('crm.unsubscribe.store', $recipient).'?signature=forged', ['scope' => 'all'])->status();
+            $this->assertContains($forgedStatus, [403, 429]);
+        }
+        $this->assertDatabaseCount('crm_suppressions', 0);
+
+        $this->post($this->unsubscribeUrl($recipient), ['List-Unsubscribe' => 'One-Click'])->assertOk();
+        $this->assertDatabaseCount('crm_suppressions', 1);
+    }
+
     private function sentRecipient(string $category = CrmCampaign::CATEGORY_EVENT_NOTIFICATION): CrmCampaignRecipient
     {
         return $this->campaignRecipient(
