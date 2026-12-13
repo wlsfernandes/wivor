@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\IndexPhotoFaces;
+use App\Http\Requests\ReportUploadFailureRequest;
 use App\Jobs\ProcessPhoto;
 use App\Models\Event;
 use App\Models\MediaActivityLog;
@@ -13,6 +14,7 @@ use App\Services\PhotoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -141,6 +143,28 @@ class PhotographerUploadController extends Controller
         ProcessPhoto::dispatch($photo->id);
 
         return response()->json(['status' => Photo::STATUS_PROCESSING], 202);
+    }
+
+    /** Records a direct upload that never reached storage. The photo stays waiting for upload so it can be retried. */
+    public function reportFailure(ReportUploadFailureRequest $request, Event $event, Photo $photo): Response
+    {
+        $this->access->assignment($request->user(), $event);
+        $this->assertOwned($request, $event, $photo);
+        abort_unless(in_array($photo->status, [Photo::STATUS_QUEUED, Photo::STATUS_UPLOADING], true), 409, 'This photo is not waiting for upload.');
+
+        $failure = [
+            'http_status' => $request->integer('http_status'),
+            's3_error_code' => $request->validated('s3_error_code'),
+            'bytes_sent' => $request->integer('bytes_sent'),
+            'attempts' => $request->integer('attempts'),
+        ];
+        Log::warning('Direct photo upload failed.', ['photo_id' => $photo->id, 'event_id' => $event->id, ...$failure]);
+        MediaActivityLog::create([
+            'event_id' => $event->id, 'photo_id' => $photo->id, 'actor_id' => $request->user()->id,
+            'action' => 'upload_failed', 'details' => $failure,
+        ]);
+
+        return response()->noContent();
     }
 
     public function statuses(Request $request, Event $event): JsonResponse

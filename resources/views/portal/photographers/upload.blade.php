@@ -9,6 +9,7 @@
         data-status-url="{{ route('photographer.uploads.status', $event) }}"
         data-complete-template="{{ route('photographer.uploads.complete', [$event, '__PHOTO__']) }}"
         data-retry-template="{{ route('photographer.uploads.retry-url', [$event, '__PHOTO__']) }}"
+        data-failure-template="{{ route('photographer.uploads.upload-failed', [$event, '__PHOTO__']) }}"
         data-delete-template="{{ route('photographer.uploads.destroy', [$event, '__PHOTO__']) }}"
         data-max-files="{{ $rules['max_batch_size'] }}" data-max-bytes="{{ $rules['max_file_bytes'] }}"
         data-upload-open="{{ $uploadOpen ? '1' : '0' }}">
@@ -375,6 +376,22 @@
                 method: 'POST',
                 body: '{}'
             });
+            // Lets support see why a file never reached storage. A failed report must not change the upload state.
+            const reportUploadFailure = async (item, failure) => {
+                try {
+                    await jsonRequest(root.dataset.failureTemplate.replace('__PHOTO__', item.id), {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            http_status: failure.httpStatus,
+                            s3_error_code: failure.s3ErrorCode,
+                            bytes_sent: failure.bytesSent,
+                            attempts: failure.attempts
+                        })
+                    });
+                } catch (reportError) {
+                    console.warn('Could not report the failed upload.', item.id, reportError.message);
+                }
+            };
             const uploadOne = async item => {
                 try {
                     if (!item.id) throw new Error(item.error || 'Upload permission could not be created. Retry in a moment.');
@@ -399,6 +416,7 @@
                     item.label = NOT_UPLOADED_LABEL;
                     item.error = error.message;
                     render();
+                    if (error instanceof PutFailure) await reportUploadFailure(item, error);
                 }
             };
             const pollUntilSettled = async () => {

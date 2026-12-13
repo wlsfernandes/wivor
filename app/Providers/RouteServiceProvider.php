@@ -19,6 +19,8 @@ class RouteServiceProvider extends ServiceProvider
      */
     public const HOME = '/index';
 
+    private const PHOTO_UPLOAD_FAILURE_REPORTS_PER_MINUTE = 600;
+
     /**
      * The controller namespace for the application.
      *
@@ -74,6 +76,11 @@ class RouteServiceProvider extends ServiceProvider
 
         RateLimiter::for('contact-form', function (Request $request) {
             return Limit::perMinute(5)->by($request->ip());
+        });
+
+        // One report per failed file: a whole 500-photo batch can fail within a minute without losing reports.
+        RateLimiter::for('photo-upload-failures', function (Request $request) {
+            return Limit::perMinute(self::PHOTO_UPLOAD_FAILURE_REPORTS_PER_MINUTE)->by('photo-upload-failures|'.$request->user()->id);
         });
 
         // Per link, not per IP: one-click unsubscribes for many recipients arrive from the same mail provider servers.

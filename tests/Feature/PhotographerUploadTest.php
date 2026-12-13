@@ -6,6 +6,7 @@ use App\Jobs\IndexPhotoFaces;
 use App\Jobs\ProcessPhoto;
 use App\Models\Event;
 use App\Models\EventAssignment;
+use App\Models\MediaActivityLog;
 use App\Models\Photo;
 use App\Models\Photographer;
 use App\Models\Role;
@@ -14,8 +15,10 @@ use App\Models\User;
 use App\Services\FaceRecognitionService;
 use App\Services\PhotoStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -145,6 +148,100 @@ class PhotographerUploadTest extends TestCase
             ->assertStatus(409);
     }
 
+    public function test_failed_direct_upload_is_recorded_and_the_photo_stays_waiting_for_upload(): void
+    {
+        Log::spy();
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $photo = $this->reservedPhoto($photographer, $event, $assignment);
+
+        $this->actingAs($user)
+            ->postJson(route('photographer.uploads.upload-failed', [$event, $photo]), $this->failureReport())
+            ->assertNoContent();
+
+        $this->assertSame(Photo::STATUS_QUEUED, $photo->fresh()->status);
+        $activity = MediaActivityLog::where('photo_id', $photo->id)->where('action', 'upload_failed')->sole();
+        $this->assertSame($user->id, $activity->actor_id);
+        $this->assertSame(['http_status' => 403, 's3_error_code' => 'AccessDenied', 'bytes_sent' => 0, 'attempts' => 3], $activity->details);
+        Log::shouldHaveReceived('warning')->with('Direct photo upload failed.', Mockery::on(
+            fn (array $context) => $context['photo_id'] === $photo->id && $context['http_status'] === 403
+        ))->once();
+    }
+
+    public function test_failed_upload_can_be_reported_after_the_upload_deadline(): void
+    {
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $photo = $this->reservedPhoto($photographer, $event, $assignment);
+        $assignment->update(['upload_deadline_at' => now()->subMinute()]);
+
+        $this->actingAs($user)
+            ->postJson(route('photographer.uploads.upload-failed', [$event, $photo]), $this->failureReport())
+            ->assertNoContent();
+    }
+
+    public function test_failed_upload_report_for_another_photographers_photo_is_not_found(): void
+    {
+        [$user, , $event] = $this->approvedAssignment();
+        [, $otherPhotographer, , $otherAssignment] = $this->approvedAssignment();
+        $otherAssignment->update(['event_id' => $event->id]);
+        $otherPhoto = $this->reservedPhoto($otherPhotographer, $event, $otherAssignment);
+
+        $this->actingAs($user)
+            ->postJson(route('photographer.uploads.upload-failed', [$event, $otherPhoto]), $this->failureReport())
+            ->assertNotFound();
+
+        $this->assertSame(0, MediaActivityLog::count());
+    }
+
+    public function test_failed_upload_report_is_refused_once_the_photo_is_processing(): void
+    {
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $photo = $this->reservedPhoto($photographer, $event, $assignment);
+        $photo->update(['status' => Photo::STATUS_PROCESSING]);
+
+        $this->actingAs($user)
+            ->postJson(route('photographer.uploads.upload-failed', [$event, $photo]), $this->failureReport())
+            ->assertStatus(409);
+    }
+
+    public function test_failed_upload_report_is_refused_without_an_approved_assignment(): void
+    {
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $photo = $this->reservedPhoto($photographer, $event, $assignment);
+        $assignment->update(['status' => 'pending']);
+
+        $this->actingAs($user)
+            ->postJson(route('photographer.uploads.upload-failed', [$event, $photo]), $this->failureReport())
+            ->assertForbidden();
+    }
+
+    public function test_failed_upload_report_rejects_invalid_details(): void
+    {
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $photo = $this->reservedPhoto($photographer, $event, $assignment);
+
+        $this->actingAs($user)
+            ->postJson(route('photographer.uploads.upload-failed', [$event, $photo]), [
+                'http_status' => 600, 's3_error_code' => '<b>x</b>', 'bytes_sent' => -1, 'attempts' => 4,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['http_status', 's3_error_code', 'bytes_sent', 'attempts']);
+
+        $this->assertSame(0, MediaActivityLog::count());
+    }
+
+    public function test_failed_upload_reports_are_rate_limited_per_photographer(): void
+    {
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $photo = $this->reservedPhoto($photographer, $event, $assignment);
+        $url = route('photographer.uploads.upload-failed', [$event, $photo]);
+
+        for ($request = 1; $request <= 600; $request++) {
+            $this->actingAs($user)->postJson($url, $this->failureReport())->assertNoContent();
+        }
+
+        $this->actingAs($user)->postJson($url, $this->failureReport())->assertTooManyRequests();
+    }
+
     public function test_ready_photos_can_be_published_incrementally(): void
     {
         Queue::fake();
@@ -272,6 +369,11 @@ class PhotographerUploadTest extends TestCase
         ]);
 
         return [$user, $photographer, $event, $assignment];
+    }
+
+    private function failureReport(): array
+    {
+        return ['http_status' => 403, 's3_error_code' => 'AccessDenied', 'bytes_sent' => 0, 'attempts' => 3];
     }
 
     private function reservedPhoto(Photographer $photographer, Event $event, EventAssignment $assignment): Photo
