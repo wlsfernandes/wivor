@@ -13,11 +13,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\JpegFixtures;
 use Tests\TestCase;
 
 class ProcessPhotoTest extends TestCase
 {
-    use RefreshDatabase;
+    use JpegFixtures, RefreshDatabase;
 
     public function test_real_jpeg_is_validated_and_private_derivatives_are_created(): void
     {
@@ -43,6 +44,22 @@ class ProcessPhotoTest extends TestCase
         Storage::disk('media')->assertExists($photo->thumbnail_key);
         Storage::disk('media')->assertExists($photo->original_key);
         Queue::assertPushed(DetectPhotoBibNumbers::class, fn ($job) => $job->photoId === $photo->id);
+    }
+
+    public function test_photo_taken_rotated_is_stored_with_upright_dimensions(): void
+    {
+        Queue::fake();
+        Storage::fake('media');
+        config(['photo_uploads.disk' => 'media']);
+        [$photo] = $this->processingPhoto();
+        Storage::disk('media')->put($photo->original_key, $this->jpegBytes(width: 2400, height: 1200, orientation: 6));
+
+        (new ProcessPhoto($photo->id))->handle();
+
+        $photo->refresh();
+        $this->assertSame(Photo::STATUS_READY, $photo->status);
+        $this->assertSame(1200, $photo->width);
+        $this->assertSame(2400, $photo->height);
     }
 
     public function test_renamed_non_jpeg_is_rejected_and_deleted(): void

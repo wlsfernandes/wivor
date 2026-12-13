@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\MediaActivityLog;
 use App\Models\Photo;
+use App\Services\JpegOrientation;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
@@ -101,7 +102,7 @@ class ProcessPhoto implements ShouldQueue
             return;
         }
 
-        $image = $this->orient($image, $path);
+        $image = (new JpegOrientation)->upright($image, $path);
         $width = imagesx($image);
         $height = imagesy($image);
         $base = "events/{$photo->event->uuid}/photographers/{$photo->photographer->uuid}/photos/{$photo->uuid}";
@@ -133,22 +134,6 @@ class ProcessPhoto implements ShouldQueue
         MediaActivityLog::create(['event_id' => $photo->event_id, 'photo_id' => $photo->id, 'action' => 'processing_ready']);
         $photo->batch->recalculate();
         DetectPhotoBibNumbers::dispatch($photo->id);
-    }
-
-    private function orient(\GdImage $image, string $path): \GdImage
-    {
-        $exif = function_exists('exif_read_data') ? @exif_read_data($path) : false;
-        $orientation = is_array($exif) ? ($exif['Orientation'] ?? 1) : 1;
-        $rotated = match ($orientation) {
-            3 => imagerotate($image, 180, 0),
-            6 => imagerotate($image, -90, 0),
-            8 => imagerotate($image, 90, 0),
-            default => $image,
-        };
-        if ($rotated !== $image) {
-            imagedestroy($image);
-        }
-        return $rotated;
     }
 
     private function writeDerivative(\GdImage $source, string $key, int $maxSide, int $quality): void
