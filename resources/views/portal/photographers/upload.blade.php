@@ -215,6 +215,7 @@
             // Signed upload URLs expire (photo_uploads.upload_url_minutes), so files upload a few at a time
             // and each one requests its URL right before its PUT instead of reusing the batch-creation URL.
             const UPLOAD_CONCURRENCY = 4;
+            const NOT_UPLOADED_LABEL = 'Not uploaded';
             let items = [];
 
             const showError = message => {
@@ -361,7 +362,7 @@
                     render();
                 } catch (error) {
                     item.status = 'failed';
-                    item.label = 'Failed';
+                    item.label = NOT_UPLOADED_LABEL;
                     item.error = error.message;
                     render();
                 }
@@ -383,6 +384,16 @@
                     if (!processing) return;
                     await new Promise(resolve => setTimeout(resolve, 2000));
                 }
+            };
+            // Reloading would drop the selected files, so a run with failures keeps the list for "Retry Failed".
+            const finishUploadRun = async () => {
+                await pollUntilSettled();
+                const failedTotal = items.filter(item => item.status === 'failed').length;
+                if (failedTotal === 0) return window.location.reload();
+                showError(
+                    `${failedTotal} of ${items.length} photos were NOT uploaded. Keep this page open and click "Retry Failed". ` +
+                    'If you leave this page, these photos must be uploaded again: remove them from "Review photos" below and add the files again.'
+                );
             };
             uploadButton.addEventListener('click', async () => {
                 clearError();
@@ -412,14 +423,14 @@
                     });
                     render();
                     await runWithConcurrency(queued, UPLOAD_CONCURRENCY, uploadOne);
-                    await pollUntilSettled();
-                    window.location.reload();
+                    await finishUploadRun();
                 } catch (error) {
                     showError(error.message);
                     uploadButton.disabled = false;
                 }
             });
             retryButton.addEventListener('click', async () => {
+                clearError();
                 const failed = items.filter(i => i.status === 'failed' && i.id);
                 failed.forEach(item => {
                     item.status = 'waiting';
@@ -427,7 +438,12 @@
                     item.progress = 0;
                 });
                 render();
-                await runWithConcurrency(failed, UPLOAD_CONCURRENCY, uploadOne);
+                try {
+                    await runWithConcurrency(failed, UPLOAD_CONCURRENCY, uploadOne);
+                    await finishUploadRun();
+                } catch (error) {
+                    showError(error.message);
+                }
             });
         });
     </script>
