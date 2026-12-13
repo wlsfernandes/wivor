@@ -216,6 +216,8 @@
             // and each one requests its URL right before its PUT instead of reusing the batch-creation URL.
             const UPLOAD_CONCURRENCY = 4;
             const NOT_UPLOADED_LABEL = 'Not uploaded';
+            const PUT_ATTEMPTS = 3;
+            const PUT_RETRY_DELAYS_MS = [2000, 5000];
             let items = [];
 
             const showError = message => {
@@ -303,8 +305,18 @@
                 ] || 'Request failed. Please try again.');
                 return body;
             };
+            class PutFailure extends Error {
+                constructor(message, httpStatus, s3ErrorCode, bytesSent) {
+                    super(message);
+                    this.httpStatus = httpStatus;
+                    this.s3ErrorCode = s3ErrorCode;
+                    this.bytesSent = bytesSent;
+                }
+            }
+            const s3ErrorCodeFrom = responseText => (/<Code>([A-Za-z]+)<\/Code>/.exec(responseText || '') || [])[1] || null;
             const putFile = (item, upload) => new Promise((resolve, reject) => {
                 const xhr = new XMLHttpRequest();
+                let bytesSent = 0;
                 xhr.open('PUT', upload.url);
                 Object.entries(upload.headers || {}).forEach(([key, value]) => {
                     if (key.toLowerCase() === 'host') return;
@@ -313,18 +325,44 @@
                 if (!Object.keys(upload.headers || {}).some(key => key.toLowerCase() === 'content-type'))
                     xhr.setRequestHeader('Content-Type', 'image/jpeg');
                 xhr.upload.onprogress = event => {
+                    bytesSent = event.loaded;
                     if (event.lengthComputable) {
                         item.progress = Math.round(event.loaded / event.total * 90);
                         item.label = `Uploading ${Math.round(event.loaded / event.total * 100)}%`;
                         render();
                     }
                 };
-                xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(
-                    'Upload interrupted. Retry this file.'));
-                xhr.onerror = () => reject(new Error(
-                    'Upload interrupted. Check your connection and retry.'));
+                xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new PutFailure(
+                    'Upload interrupted. Retry this file.', xhr.status, s3ErrorCodeFrom(xhr.responseText), bytesSent));
+                // Status 0: network failure, or the browser could not read the file (for example an iCloud placeholder).
+                xhr.onerror = () => reject(new PutFailure(
+                    'Upload interrupted. Check your connection and that the file is saved on this computer, then retry.',
+                    0, null, bytesSent));
                 xhr.send(item.file);
             });
+            const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+            // Each attempt gets a fresh signed URL, so an expired or clock-skewed signature (403) can succeed on retry.
+            const isRetryablePutStatus = status => status === 0 || status === 403 || status === 408 || status === 429 ||
+                status >= 500;
+            const putFileWithRetries = async item => {
+                for (let attempt = 1; ; attempt++) {
+                    const upload = await requestFreshUploadUrl(item.id);
+                    if (upload.error) throw new Error(upload.error);
+                    item.label = attempt === 1 ? 'Uploading' : `Uploading (attempt ${attempt} of ${PUT_ATTEMPTS})`;
+                    render();
+                    try {
+                        return await putFile(item, upload);
+                    } catch (error) {
+                        error.attempts = attempt;
+                        if (attempt >= PUT_ATTEMPTS || !isRetryablePutStatus(error.httpStatus)) throw error;
+                        const delay = PUT_RETRY_DELAYS_MS[attempt - 1];
+                        item.progress = 0;
+                        item.label = `Retrying in ${delay / 1000} s`;
+                        render();
+                        await wait(delay);
+                    }
+                }
+            };
             const runWithConcurrency = async (tasks, limit, task) => {
                 let nextIndex = 0;
                 const worker = async () => {
@@ -344,11 +382,7 @@
                     item.status = 'uploading';
                     item.label = 'Starting';
                     render();
-                    const upload = await requestFreshUploadUrl(item.id);
-                    if (upload.error) throw new Error(upload.error);
-                    item.label = 'Uploading';
-                    render();
-                    await putFile(item, upload);
+                    await putFileWithRetries(item);
                     item.label = 'Processing';
                     item.progress = 95;
                     render();
