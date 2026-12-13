@@ -284,6 +284,12 @@
                 }));
                 render();
             };
+            // Selected files live only in this page: leaving during an upload, or before retrying failures, loses them.
+            window.addEventListener('beforeunload', event => {
+                if (!items.some(item => ['waiting', 'uploading', 'failed'].includes(item.status))) return;
+                event.preventDefault();
+                event.returnValue = '';
+            });
             zone.addEventListener('click', () => input.click());
             input.addEventListener('change', () => selectFiles(input.files));
             ['dragenter', 'dragover'].forEach(type => zone.addEventListener(type, event => {
