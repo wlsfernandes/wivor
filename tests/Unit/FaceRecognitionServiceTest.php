@@ -5,15 +5,20 @@ namespace Tests\Unit;
 use App\Models\Event;
 use App\Models\Photo;
 use App\Services\FaceRecognitionService;
+use App\Services\RekognitionImage;
 use Aws\Command;
 use Aws\Exception\AwsException;
 use Aws\MockHandler;
 use Aws\Rekognition\RekognitionClient;
 use Aws\Result;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\JpegFixtures;
 use Tests\TestCase;
 
 class FaceRecognitionServiceTest extends TestCase
 {
+    use JpegFixtures;
+
     public function test_event_collection_identifier_is_deterministic_and_valid(): void
     {
         $event = new Event;
@@ -89,6 +94,26 @@ class FaceRecognitionServiceTest extends TestCase
         $this->assertSame($photo->original_key, $command['Image']['S3Object']['Name']);
         $this->assertSame('AUTO', $command['QualityFilter']);
         $this->assertArrayNotHasKey('DetectionAttributes', $command->toArray());
+    }
+
+    public function test_indexing_sends_a_photo_too_large_for_rekognition_as_downscaled_bytes(): void
+    {
+        $handler = new MockHandler([new Result(['FaceCount' => 0]), new Result(['FaceRecords' => []])]);
+        $client = $this->client($handler);
+        Storage::fake('media');
+        config(['photo_uploads.disk' => 'media', 'filesystems.disks.media.bucket' => 'wivor-test-bucket']);
+        [, $photo] = $this->photo();
+        $jpeg = $this->jpegBytes(width: 400, height: 200);
+        $photo->file_size = strlen($jpeg);
+        Storage::disk('media')->put($photo->original_key, $jpeg);
+
+        (new FaceRecognitionService($client, new RekognitionImage(maxS3ObjectBytes: 1000, maxLongestSide: 100)))->indexPhoto($photo);
+
+        $command = $handler->getLastCommand();
+        $this->assertSame('IndexFaces', $command->getName());
+        $this->assertSame($photo->uuid, $command['ExternalImageId']);
+        $this->assertArrayNotHasKey('S3Object', $command['Image']);
+        $this->assertSame(100, getimagesizefromstring($command['Image']['Bytes'])[0]);
     }
 
     public function test_repeated_indexing_uses_identical_aws_deduplication_keys(): void

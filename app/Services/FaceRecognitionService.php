@@ -15,9 +15,12 @@ class FaceRecognitionService
 
     private RekognitionClient $client;
 
-    public function __construct(?RekognitionClient $client = null)
+    private RekognitionImage $image;
+
+    public function __construct(?RekognitionClient $client = null, ?RekognitionImage $image = null)
     {
         $this->client = $client ?? new RekognitionClient($this->clientConfig());
+        $this->image = $image ?? new RekognitionImage;
     }
 
     public function collectionId(Event $event): string
@@ -77,12 +80,7 @@ class FaceRecognitionService
         $collectionId = $this->ensureEventCollection($event);
         $result = $this->client->indexFaces([
             'CollectionId' => $collectionId,
-            'Image' => [
-                'S3Object' => [
-                    'Bucket' => $bucket,
-                    'Name' => $photo->original_key,
-                ],
-            ],
+            'Image' => $this->image->forPhoto($photo, $bucket),
             'ExternalImageId' => $photo->uuid,
             'QualityFilter' => 'AUTO',
         ]);

@@ -12,9 +12,12 @@ class BibNumberDetector
 {
     private RekognitionClient $client;
 
-    public function __construct(?RekognitionClient $client = null)
+    private RekognitionImage $image;
+
+    public function __construct(?RekognitionClient $client = null, ?RekognitionImage $image = null)
     {
         $this->client = $client ?? new RekognitionClient($this->clientConfig());
+        $this->image = $image ?? new RekognitionImage;
     }
 
     /** @return list<array{bib_number: string, confidence: float}> */
@@ -28,12 +31,7 @@ class BibNumberDetector
         }
 
         $result = $this->client->detectText([
-            'Image' => [
-                'S3Object' => [
-                    'Bucket' => $bucket,
-                    'Name' => $photo->original_key,
-                ],
-            ],
+            'Image' => $this->image->forPhoto($photo, $bucket),
         ]);
 
         $candidates = [];
