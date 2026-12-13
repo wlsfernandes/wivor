@@ -71,6 +71,31 @@ class PhotographerUploadTest extends TestCase
         $this->assertMatchesRegularExpression('/id="publish-ready-button"[^>]*disabled/', $response->getContent());
     }
 
+    public function test_uploader_tells_the_photographer_which_photos_were_not_uploaded(): void
+    {
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $this->reservedPhoto($photographer, $event, $assignment);
+        $this->reservedPhoto($photographer, $event, $assignment)->update(['status' => Photo::STATUS_UPLOADING]);
+
+        $this->actingAs($user)->get(route('photographer.uploads.show', $event))
+            ->assertOk()
+            ->assertSee('2 photos were not uploaded.')
+            ->assertSee('Not uploaded')
+            ->assertSee('This photo was not uploaded. Remove it and upload the file again.')
+            ->assertDontSee('>Queued</span>', false);
+    }
+
+    public function test_uploader_shows_no_not_uploaded_notice_when_every_photo_reached_storage(): void
+    {
+        [$user, $photographer, $event, $assignment] = $this->approvedAssignment();
+        $this->reservedPhoto($photographer, $event, $assignment)->update(['status' => Photo::STATUS_PROCESSING]);
+
+        $this->actingAs($user)->get(route('photographer.uploads.show', $event))
+            ->assertOk()
+            ->assertDontSee('were not uploaded')
+            ->assertDontSee('This photo was not uploaded.');
+    }
+
     public function test_batch_creation_reserves_exact_private_object_keys_and_records_confirmation(): void
     {
         [$user, $photographer, $event] = $this->approvedAssignment();

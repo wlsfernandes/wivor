@@ -41,6 +41,14 @@
         @unless ($uploadOpen)
             <div class="alert alert-warning">Upload deadline passed. Contact WivorPhotos if an extension is required.</div>
         @endunless
+        @php($notUploadedCount = ($counts['queued'] ?? 0) + ($counts['uploading'] ?? 0))
+        @if ($notUploadedCount > 0)
+            <div class="alert alert-danger" id="not-uploaded-notice">
+                <strong>{{ $notUploadedCount }} {{ Str::plural('photo', $notUploadedCount) }} {{ $notUploadedCount === 1 ? 'was' : 'were' }} not uploaded.</strong>
+                These files never reached WivorPhotos and cannot be published or sold. Under "Review photos", remove each
+                photo marked "Not uploaded", then add those files again.
+            </div>
+        @endif
 
         <div class="row g-3 mb-4">
             @foreach ([['Accepted', $acceptedCount . ' / ' . $rules['max_event_photos'], 'primary'], ['Remaining', $remainingCount, 'secondary'], ['Ready', $counts['ready'] ?? 0, 'success'], ['Rejected', $counts['rejected'] ?? 0, 'danger'], ['Published', $counts['published'] ?? 0, 'info']] as [$label, $value, $color])
@@ -145,8 +153,13 @@
                         <div class="card-body p-3">
                             <div class="text-truncate small" title="{{ $photo->original_filename }}">
                                 {{ $photo->original_filename }}</div>
-                            <span
-                                class="badge mt-2 {{ $photo->status === 'rejected' ? 'bg-danger' : ($photo->status === 'ready' ? 'bg-success' : 'bg-secondary') }}">{{ ucfirst($photo->status) }}</span>
+                            @if (in_array($photo->status, ['queued', 'uploading']))
+                                <span class="badge mt-2 bg-danger">Not uploaded</span>
+                                <p class="small text-danger mt-2 mb-0">This photo was not uploaded. Remove it and upload the file again.</p>
+                            @else
+                                <span
+                                    class="badge mt-2 {{ $photo->status === 'rejected' ? 'bg-danger' : ($photo->status === 'ready' ? 'bg-success' : 'bg-secondary') }}">{{ ucfirst($photo->status) }}</span>
+                            @endif
                             @if ($photo->rejection_reason)
                                 <p class="small text-danger mt-2 mb-0">{{ $photo->rejection_reason }}</p>
                             @endif
