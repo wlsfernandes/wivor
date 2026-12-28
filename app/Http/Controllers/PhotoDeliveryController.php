@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\ResolveAnalyticsVisitor;
 use App\Models\Event;
 use App\Models\Photo;
 use App\Services\CartService;
+use App\Services\FunnelTrackingService;
 use App\Services\PhotographerUploadAccess;
 use App\Services\PhotoStorage;
 use Illuminate\Http\RedirectResponse;
@@ -16,6 +18,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PhotoDeliveryController extends Controller
 {
+    public function __construct(
+        private readonly FunnelTrackingService $funnel,
+    ) {
+    }
+
     public function photographerPreview(Request $request, Event $event, Photo $photo, PhotographerUploadAccess $access, PhotoStorage $storage): RedirectResponse
     {
         $access->assignment($request->user(), $event);
@@ -25,10 +32,11 @@ class PhotoDeliveryController extends Controller
     }
 
     /** Display an indexable landing page for one published photograph. */
-    public function gallery(Event $event, Photo $photo, CartService $cart): View
+    public function gallery(Request $request, Event $event, Photo $photo, CartService $cart): View
     {
         $this->assertPublic($event, $photo);
         $photo->loadMissing(['event', 'photographer']);
+        $this->funnel->recordPageView($event, ResolveAnalyticsVisitor::resolvedId($request));
 
         $canonicalUrl = route('events.photos.show', ['event' => $event->slug, 'photo' => $photo]);
         $imageUrl = route('events.photos.image', ['event' => $event->slug, 'photo' => $photo]);
