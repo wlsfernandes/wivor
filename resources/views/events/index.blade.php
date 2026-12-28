@@ -10,9 +10,14 @@
                 <h1 class="h3 mb-1">Manage events</h1>
                 <p class="text-muted mb-0">Create, publish, and archive your sports events.</p>
             </div>
-            <a class="btn btn-primary" href="{{ route('events.create') }}">
-                <i class="fas fa-plus" aria-hidden="true"></i> Create event
-            </a>
+            <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary" href="{{ route('events.analytics') }}">
+                    <i class="fas fa-chart-line" aria-hidden="true"></i> View analytics
+                </a>
+                <a class="btn btn-primary" href="{{ route('events.create') }}">
+                    <i class="fas fa-plus" aria-hidden="true"></i> Create event
+                </a>
+            </div>
         </div>
 
         @if (session('success'))

@@ -4,6 +4,7 @@ use App\Http\Controllers\CartController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\EventAnalyticsController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventFaceSearchController;
 use App\Http\Controllers\Frontend\PhotographerRegistrationController;
@@ -44,6 +45,7 @@ Route::get('/list-events', [EventController::class, 'listEvents'])->name('events
 
 Route::middleware('auth')->group(function () {
     Route::get('/events', [EventController::class, 'index'])->name('events.index');
+    Route::get('/events/analytics', [EventAnalyticsController::class, 'index'])->name('events.analytics');
     Route::get('/events/create', [EventController::class, 'create'])->name('events.create');
     Route::post('/events', [EventController::class, 'store'])->name('events.store');
     Route::patch('/events/{event}/publish', [EventController::class, 'publish'])->name('events.publish');
