@@ -20,7 +20,7 @@ class CheckoutService
     }
 
     /** Revalidate the selection, freeze pricing, and create the pending order and its immutable items. */
-    public function createPendingOrder(Event $event, Collection $photos, ?PromoCode $promoCode = null): Order
+    public function createPendingOrder(Event $event, Collection $photos, ?PromoCode $promoCode = null, ?string $visitorId = null): Order
     {
         if ($photos->isEmpty() || ! $event->isSellable()) {
             throw ValidationException::withMessages(['cart' => 'Your selection is no longer available for purchase.']);
@@ -51,9 +51,10 @@ class CheckoutService
             throw ValidationException::withMessages(['cart' => 'This promo code cannot be used for Secure Checkout because the order total would be $0.00.']);
         }
 
-        return DB::transaction(function () use ($event, $photos, $quote): Order {
+        return DB::transaction(function () use ($event, $photos, $quote, $visitorId): Order {
             $order = Order::create([
                 'event_id' => $event->id,
+                'visitor_id' => $visitorId,
                 'currency' => 'usd',
                 'photo_count' => $quote->photoCount,
                 'list_unit_price_cents' => $quote->listUnitPriceCents,

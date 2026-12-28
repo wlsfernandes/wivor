@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\ResolveAnalyticsVisitor;
 use App\Models\Order;
 use App\Services\CartService;
 use App\Services\CheckoutService;
@@ -43,7 +44,8 @@ class CheckoutController extends Controller
         }
 
         try {
-            $order = $this->checkout->createPendingOrder($event, $photos, $promoCode);
+            $visitorId = ResolveAnalyticsVisitor::resolvedId($request);
+            $order = $this->checkout->createPendingOrder($event, $photos, $promoCode, $visitorId);
             $session = $this->checkout->createCheckoutSession($order);
         } catch (ValidationException $exception) {
             return redirect()->route('cart.show')->withErrors($exception->errors());
