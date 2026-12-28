@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\ResolveAnalyticsVisitor;
 use App\Models\Event;
 use App\Models\Photo;
 use App\Services\CartService;
 use App\Services\FaceRecognitionService;
+use App\Services\FunnelTrackingService;
 use Aws\Exception\AwsException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +23,7 @@ class EventFaceSearchController extends Controller
     public function __construct(
         private readonly FaceRecognitionService $faceRecognition,
         private readonly CartService $cart,
+        private readonly FunnelTrackingService $funnel,
     ) {
     }
 
@@ -81,6 +84,8 @@ class EventFaceSearchController extends Controller
                     : class_basename($exception),
             ]);
         }
+
+        $this->funnel->recordFaceSearch($event, ResolveAnalyticsVisitor::resolvedId($request), $status);
 
         return view('frontend.v1.events.gallery', $this->viewData($event, $matches, $status));
     }
