@@ -10,6 +10,7 @@ use App\Models\Photo;
 use App\Models\Photographer;
 use App\Services\CartService;
 use App\Services\EventPriceTierService;
+use App\Services\FunnelTrackingService;
 use App\Services\PhotoPricingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,7 @@ class EventController extends Controller
     public function __construct(
         private readonly CartService $cart,
         private readonly EventPriceTierService $priceTiers,
+        private readonly FunnelTrackingService $funnel,
     ) {
     }
 
@@ -114,9 +116,11 @@ class EventController extends Controller
     }
 
     /** Display a published event by its public slug. */
-    public function show(Event $event): View
+    public function show(Request $request, Event $event): View
     {
         abort_unless($event->status === Event::STATUS_PUBLISHED, 404);
+
+        $this->funnel->recordPageView($event, \App\Http\Middleware\ResolveAnalyticsVisitor::resolvedId($request));
 
         $photosLiveLabel = $event->photos_live_at
             ? $event->photos_live_at->timezone($event->timezone)->format('F j, Y \a\t g:i A T')
@@ -157,6 +161,8 @@ class EventController extends Controller
     public function gallery(Request $request, Event $event): View|RedirectResponse
     {
         abort_unless($event->status === Event::STATUS_PUBLISHED, 404);
+
+        $this->funnel->recordPageView($event, \App\Http\Middleware\ResolveAnalyticsVisitor::resolvedId($request));
 
         $validated = $request->validate([
             'bib' => ['nullable', 'string', 'regex:/^(?!0+$)\d{1,5}$/'],
