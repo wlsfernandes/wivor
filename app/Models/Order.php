@@ -28,7 +28,7 @@ class Order extends Model
     public const DISCOUNT_TIER = 'tier';
 
     protected $fillable = [
-        'order_number', 'access_token', 'event_id', 'customer_email',
+        'order_number', 'access_token', 'event_id', 'visitor_id', 'customer_email',
         'currency', 'photo_count', 'unit_price_cents', 'list_unit_price_cents', 'discount_source', 'discount_percentage', 'price_tier_min_photos', 'subtotal_cents',
         'commission_percentage', 'stripe_fee_cents', 'total_cents', 'payment_status', 'fulfillment_status',
         'stripe_checkout_session_id', 'stripe_payment_intent_id', 'stripe_charge_id',
