@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\ResolveAnalyticsVisitor;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\Photo;
 use App\Models\PromoCode;
 use App\Services\CartService;
+use App\Services\FunnelTrackingService;
 use App\Services\PhotoPricingService;
 use App\Services\PriceQuote;
 use Illuminate\Http\JsonResponse;
@@ -21,8 +23,11 @@ class CartController extends Controller
 {
     private const PACKAGE_BEATS_PROMO_MESSAGE = 'Your package price is lower than this promo code, so the package price applies.';
 
-    public function __construct(private readonly CartService $cart, private readonly PhotoPricingService $pricing)
-    {
+    public function __construct(
+        private readonly CartService $cart,
+        private readonly PhotoPricingService $pricing,
+        private readonly FunnelTrackingService $funnel,
+    ) {
     }
 
     /** Display the current selection and subtotal. */
@@ -64,6 +69,8 @@ class CartController extends Controller
         } catch (ValidationException $exception) {
             return back()->withErrors($exception->errors());
         }
+
+        $this->funnel->recordCartAddition($photo->event, ResolveAnalyticsVisitor::resolvedId($request));
 
         return back()->with('success', 'Photo added to your order.');
     }
